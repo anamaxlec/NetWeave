@@ -459,6 +459,31 @@ def ensure_js_service_before_cn_fallback(text, path):
     return text.replace(anchor, anchor + rule, 1)
 
 
+def ensure_nintendo(text, path):
+    # Keep Nintendo in both editions when upstream sync replaces Script / Config.
+    # Use MetaCubeX's maintained domain provider; no Bettbox bundle dependency.
+    if path.suffix == '.js':
+        pairs = [
+            ("  Steam: true, // Steam游戏平台\n", "  Nintendo: true, // 任天堂游戏平台\n"),
+            ("  {\n    name: 'Steam',\n", "  {\n    name: 'Nintendo',\n    baseOption: selectBaseOption,\n    direct: true,\n    providers: {\n      nintendo: {\n        ...ruleProviderCommonDomain,\n        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',\n        path: './ruleset/nintendo.mrs',\n      },\n    },\n    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',\n    rules: ['RULE-SET,nintendo,Nintendo'],\n  },\n"),
+        ]
+    else:
+        pairs = [
+            ("  steam:\n", "  nintendo:\n    <<: *rule_providers_domain\n    url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs'\n    path: './ruleset/nintendo.mrs'\n"),
+            ("  - name: 'Steam'\n", "  - name: 'Nintendo'\n    <<: [*group_common_select, *proxies_direct]\n    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png'\n\n"),
+            ("  - RULE-SET,steam,Steam\n", "  - RULE-SET,nintendo,Nintendo\n"),
+        ]
+    for anchor, block in pairs:
+        if block in text:
+            continue
+        if text.count(anchor) != 1:
+            raise RuntimeError(f'{path}: Nintendo insertion anchor missing or ambiguous: {anchor!r}')
+        text = text.replace(anchor, block + anchor, 1)
+    if text.count('RULE-SET,nintendo,Nintendo') != 1:
+        raise RuntimeError(f'{path}: Nintendo routing rule missing or duplicated')
+    return text
+
+
 def patch_static(path):
     text = path.read_text(encoding='utf-8')
     text = replace_static_header(text, path)
@@ -469,6 +494,7 @@ def patch_static(path):
     text = ensure_static_foreign_nameserver(text, path)
     text = ensure_static_fcm_ipv6_prefer(text, path)
     text = ensure_static_service_before_cn_fallback(text, path)
+    text = ensure_nintendo(text, path)
 
     default_ns = re.compile(r"(?m)^(\s*)default-nameserver:\s*\*(?:chinaDNS|chinaDohDNS)\s*$")
     if not default_ns.search(text):
@@ -508,6 +534,7 @@ def patch_js(path):
     text = ensure_js_foreign_nameserver(text, path)
     text = ensure_js_fcm_ipv6_prefer(text, path)
     text = ensure_js_service_before_cn_fallback(text, path)
+    text = ensure_nintendo(text, path)
 
     default_ns = re.compile(r"(?m)^(\s*)'default-nameserver':\s*(?:chinaDNS|chinaDohDNS),\s*$")
     if not default_ns.search(text):
