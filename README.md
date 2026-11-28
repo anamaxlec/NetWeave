@@ -117,6 +117,10 @@ Cloudflare DoH / Google DoH
 
 `Crypto` / `cryptocurrency` 分流则从 NetWeave 全量版中移除。
 
+### Nintendo 分流
+
+全量版和精简版均新增独立 `Nintendo` 策略组，使用 MetaCubeX 的 `nintendo.mrs` 域名规则集，默认走 `默认代理`，支持选择地区节点或直连。脚本版可通过 Bettbox 开关控制；上游同步会保留该策略组。
+
 ### BT / DHT 下载分流
 
 全量版和精简版均添加 `BT` 策略组，默认走 `直连`，也可在客户端手动切换出口。
@@ -165,6 +169,7 @@ JS 语法 / whitespace 校验
 - `rule-set:cn` / `rule-set:geolocation-cn` 使用国内 DoH
 - `Gemini` / `OpenAI` / `Anthropic` / `GitHub` 独立分流组与规则顺序
 - 具体服务规则优先于 `geolocation-cn` 兜底
+- 全量版和精简版的 `Nintendo` 独立策略组及规则集
 - 移除上游 `Crypto` / `cryptocurrency` 分流组与规则集
 - 四份核心配置 / 脚本的 NetWeave 项目头部与链接
 - TUN `stack` 跟随上游当前值，不再覆盖 `mips`
@@ -309,7 +314,7 @@ FCM / Android 推送相关域名
 
 包括但不限于：
 
-`默认代理`、`手动选择`、`自动选择`、`负载均衡`、`FCM`、`YouTube`、`Gemini`、`OpenAI`、`Anthropic`、`GitHub`、`Google`、`AI`、`Microsoft`、`Apple`、`Telegram`、`Steam`、`TikTok`、`Twitter`、`Instagram`、`Netflix`、`Emby`、`PikPak`、`Spotify`、`EHentai`、`AdBlock`、`直连`、`漏网之鱼`。
+`默认代理`、`手动选择`、`自动选择`、`负载均衡`、`FCM`、`YouTube`、`Gemini`、`OpenAI`、`Anthropic`、`GitHub`、`Google`、`AI`、`Microsoft`、`Apple`、`Telegram`、`Nintendo`、`Steam`、`TikTok`、`Twitter`、`Instagram`、`Netflix`、`Emby`、`PikPak`、`Spotify`、`EHentai`、`AdBlock`、`直连`、`漏网之鱼`。
 
 地区节点组包括：香港、日本、美国、新加坡、台湾省，以及低倍率、高倍率和其他节点组。
 

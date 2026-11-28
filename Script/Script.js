@@ -28,6 +28,7 @@ const ruleOptionsEnable = {
   Google: true, // Google服务
   AI: true, // 国外AI服务
   Telegram: true, // Telegram通讯软件
+  Nintendo: true, // 任天堂游戏平台
   Steam: true, // Steam游戏平台
   AdBlock: true, // 广告拦截
 
@@ -468,6 +469,20 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Telegram.svg`,
     rules: ['RULE-SET,telegram,Telegram'],
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
+  },
+  {
+    name: 'Nintendo',
+    baseOption: selectBaseOption,
+    direct: true,
+    providers: {
+      nintendo: {
+        ...ruleProviderCommonDomain,
+        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',
+        path: './ruleset/nintendo.mrs',
+      },
+    },
+    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',
+    rules: ['RULE-SET,nintendo,Nintendo'],
   },
   {
     name: 'Steam',
