@@ -6,6 +6,7 @@ on:
     paths:
       - 'Script/*'
       - 'Test/**'
+      - '.github/scripts/**'
       - '**/*.yaml'
       - '**/*.yml'
       - '.prettierrc*'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'Script/*'
       - 'Test/**'
+      - '.github/scripts/**'
       - '**/*.yaml'
       - '**/*.yml'
       - '.prettierrc*'
@@ -67,7 +69,7 @@ jobs:
         run: |
           node --check Script/Script.js
           node --check Script/mihomoScript.js
-          python3 -m py_compile .github/scripts/netweave_patch_helpers.py .github/scripts/preserve_downstream.py .github/scripts/preserve_upstream_compat.py .github/scripts/preserve_service_groups.py
+          python3 -m py_compile .github/scripts/*.py
 
       - name: run tests
         run: |

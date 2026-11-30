@@ -179,7 +179,7 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
 
   // ---------------- DNS 与 hosts ----------------
   h.section('集成测试 · DNS 与 hosts');
-  h.test('机场 DNS 优先：节点专属解析策略优先，未指定的节点回退机场 DNS，普通网站 DoH 不变', () =>
+  h.test('机场 DNS 优先：节点专属解析策略优先，未指定的节点回退机场 DNS，普通网站 DNS 不变', () =>
     withOptions(api, { 优先机场DNS: true }, () => {
       const cfg = fx.minimalSubscription();
       cfg.dns = {
@@ -193,16 +193,16 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
           'a.example.com': ['https://airport-a.example/dns-query#DIRECT'],
         },
       };
+      const baseline = withOptions(api, { 优先机场DNS: false }, () => api.main(JSON.parse(JSON.stringify(cfg))));
       const out = api.main(cfg);
       const policy = out.dns['proxy-server-nameserver-policy'];
       h.assertDeep(policy['a.example.com'], ['https://airport-a.example/dns-query#DIRECT']);
       h.assertEqual(policy['b.example.com'], 'https://airport-b.example/dns-query#DIRECT');
       h.assertDeep(policy['c.example.com'], ['https://airport-entry.example/dns-query#DIRECT']);
       h.assert(!('unrelated.example' in policy), '不得将无关域名的 DNS 策略复制进节点解析');
-      h.assertDeep(out.dns.nameserver, [
-        'https://cloudflare-dns.com/dns-query#默认代理',
-        'https://dns.google/dns-query#默认代理',
-      ]);
+      h.assertDeep(out.dns.nameserver, baseline.dns.nameserver);
+      h.assertDeep(out.dns['nameserver-policy'], baseline.dns['nameserver-policy']);
+      h.assertDeep(out.dns['default-nameserver'], baseline.dns['default-nameserver']);
       h.assertDeep(out.dns['default-nameserver'], [
         'https://223.5.5.5/dns-query#DIRECT',
         'https://1.12.12.12/dns-query#DIRECT',
@@ -550,6 +550,37 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
     withOptions(api, { 分流组添加所有节点: true }, () => {
       const out = api.main(fx.minimalSubscription());
       h.assert(groupByName(out['proxy-groups'], 'AI').proxies.includes('🇭🇰 香港 A'), 'AI 组应含全部节点');
+    }),
+  );
+  h.test('独立展开节点：默认关闭，基础组和广告组不重复注册', () => {
+    h.assertEqual(api.ruleOptionsEnable.AI添加所有节点, false);
+    h.assertEqual(api.ruleOptionsEnable.Google添加所有节点, false);
+    h.assertEqual(api.ruleOptionsEnable.Nintendo添加所有节点, false);
+    h.assertEqual(api.ruleOptionsEnable.手动选择添加所有节点, undefined);
+    h.assertEqual(api.ruleOptionsEnable.AdBlock添加所有节点, undefined);
+    if (meta.full) h.assertEqual(api.ruleOptionsEnable.OpenAI添加所有节点, false);
+  });
+  h.test('独立展开节点：只影响指定分流组，保留合并订阅节点前缀', () =>
+    withOptions(api, { 分流组添加所有节点: false, AI添加所有节点: true, Google添加所有节点: false }, () => {
+      const cfg = fx.minimalSubscription();
+      cfg.proxies[0].name = '机场A 香港 A';
+      const out = api.main(cfg);
+      const groups = out['proxy-groups'];
+      const node = out.proxies.find((p) => p.name.includes('机场A 香港 A')).name;
+      h.assert(groupByName(groups, 'AI').proxies.includes(node));
+      h.assert(!groupByName(groups, 'Google').proxies.includes(node));
+      h.assert(!groupByName(groups, 'Nintendo').proxies.includes(node));
+      h.assert(groupByName(groups, 'AI').proxies.includes('默认代理'));
+      h.assertDeep(groupByName(groups, 'AdBlock').proxies, ['REJECT', 'REJECT-DROP', 'PASS']);
+    }),
+  );
+  h.test('独立展开节点：全局开关仍覆盖所有普通分流组，关闭的组不会生成', () =>
+    withOptions(api, { 分流组添加所有节点: true, AI添加所有节点: false, Google: false }, () => {
+      const out = api.main(fx.minimalSubscription());
+      const groups = out['proxy-groups'];
+      h.assert(groupByName(groups, 'AI').proxies.includes('🇭🇰 香港 A'));
+      h.assert(groupByName(groups, 'Nintendo').proxies.includes('🇭🇰 香港 A'));
+      h.assert(!groupByName(groups, 'Google'));
     }),
   );
   h.test('屏蔽国外QUIC 开关：启用时保护国内 IPv4/IPv6 流量，禁用时不拦截 UDP/443', () => {

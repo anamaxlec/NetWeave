@@ -869,6 +869,14 @@ const serviceConfigs = [
  */
 Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);
 
+// NetWeave：按分流组独立展开节点；Bettbox 在执行脚本后读取这些布尔开关。
+const serviceNodeOptionName = (name) => `${name}添加所有节点`;
+for (const svc of serviceConfigs) {
+  if (!svc.includeAll && !svc.reject) {
+    ruleOptionsEnable[serviceNodeOptionName(svc.name)] = false;
+  }
+}
+
 // ---节点过滤、重命名及验证---
 
 /**
@@ -1260,6 +1268,7 @@ function buildFunctionalGroups(filteredProxies, generatedRegionGroups, customize
   for (const svc of serviceConfigs) {
     if (!ruleOptionsEnable[svc.name]) continue;
 
+    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];
     const groupProxies = svc.includeAll
       ? [...allProxiesNames]
       : svc.reject
@@ -1269,7 +1278,7 @@ function buildFunctionalGroups(filteredProxies, generatedRegionGroups, customize
             ...customGroupNames,
             ...baseGroupNames,
             ...groupNamesOfSelect,
-            ...(addAllNodesToServiceGroupsEnabled ? allProxiesNames : []),
+            ...(addAllNodes ? allProxiesNames : []),
             ...(svc.direct ? ['直连'] : []),
           ];
 
