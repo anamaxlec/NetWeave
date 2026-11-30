@@ -18,6 +18,8 @@ on:
       - '.github/scripts/preserve_bt.py'
       - '.github/scripts/preserve_airport_dns.py'
       - 'Test/test_netweave_airport_dns.py'
+      - '.github/scripts/preserve_service_nodes.py'
+      - 'Test/test_netweave_service_nodes.py'
 
 permissions:
   contents: write
@@ -110,6 +112,7 @@ jobs:
           python3 .github/scripts/preserve_service_groups.py
           python3 .github/scripts/preserve_bt.py
           python3 .github/scripts/preserve_airport_dns.py
+          python3 .github/scripts/preserve_service_nodes.py
           prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Script/Script.js Script/mihomoScript.js
           prettier --write Test/suites/integration.js
 
@@ -130,6 +133,7 @@ jobs:
           python3 .github/scripts/preserve_service_groups.py
           python3 .github/scripts/preserve_bt.py
           python3 .github/scripts/preserve_airport_dns.py
+          python3 .github/scripts/preserve_service_nodes.py
           prettier --write "${files[@]}"
           git diff -- "${files[@]}" > /tmp/netweave-after.diff
 
