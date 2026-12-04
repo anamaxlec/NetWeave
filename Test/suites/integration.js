@@ -264,7 +264,7 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
     h.assertDeep(out.dns['proxy-server-nameserver'], chinaDohDNS);
     // 相同 DNS 的节点域名按后缀压缩为一条规则；两个来源的私有 DNS 合并去重、剥离 # 后缀
     const policy = out.dns['proxy-server-nameserver-policy'];
-    h.assertDeep(policy['+.example.com'], [
+    h.assertDeep(policy['.example.com'], [
       'https://private.example-dns.com/dns-query',
       'https://private-proxy.example-dns.com/dns-query',
     ]);
@@ -276,8 +276,9 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
     h.assert(!policyText.includes('#'), '私有 DNS 不应含 # 后缀');
   });
   h.test('私有 DNS 后缀处理：非 direct 剥离、direct/直连 规范化为 #DIRECT', () => {
-    // 无节点专属 DNS 策略时，私有 DNS 经 policy 生效，后缀规则随之生效
+    // 只用 nameserver 提供私有 DNS；删除专用解析器，避免夹带 fixture 的外部 DNS。
     const cfg = fx.typicalSubscription();
+    delete cfg.dns['proxy-server-nameserver'];
     delete cfg.dns['proxy-server-nameserver-policy'];
     cfg.dns['nameserver'] = [
       'https://private.example-dns.com/dns-query#direct',
@@ -287,7 +288,7 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
     const out = api.main(cfg);
     const policy = out.dns['proxy-server-nameserver-policy'];
     // 未改写的多个 example.com 节点共享 DNS，策略应压缩为后缀规则
-    const privateDNS = policy['+.example.com'];
+    const privateDNS = policy['.example.com'];
     h.assert(privateDNS.includes('https://private.example-dns.com/dns-query#DIRECT'), '应规范化 #direct 后缀');
     h.assertEqual(
       privateDNS.filter((dns) => dns === 'https://private.example-dns.com/dns-query#DIRECT').length,
@@ -344,7 +345,7 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
     };
     const out = api.main(cfg);
     h.assertDeep(out.dns['proxy-server-nameserver-policy'], {
-      '+.example.com': ['https://private.example-dns.com/dns-query'],
+      '.example.com': ['https://private.example-dns.com/dns-query'],
     });
   });
   h.test('节点 hosts 映射改写为 server，不再复制 hosts', () => {
@@ -431,22 +432,23 @@ function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
   h.test('新写法 proxy-server-nameserver 含 127.0.0.1 且 listen 含 0.0.0.0 时触发 hosts 改写', () => {
     const cfg = fx.typicalSubscription();
     // 新写法：listen 为 0.0.0.0:7874，proxy-server-nameserver 为 udp://127.0.0.1:7874，
-    // 仅判断两串含 127.0.0.1 与 0.0.0.0（不比较端口）→ 应触发 hosts 改写
+    // 通配监听匹配同端口的回环 DNS，允许使用 hosts 改写。
     cfg.dns.listen = '0.0.0.0:7874';
     cfg.dns['proxy-server-nameserver'] = ['udp://127.0.0.1:7874'];
     const out = api.main(cfg);
     const p = out.proxies.find((x) => x.name === '🇭🇰 香港 01 | 中转');
     h.assertEqual(p.server, '10.0.0.1', '含 127.0.0.1 与 0.0.0.0 时应触发 hosts 改写');
-    // 端口不同也触发（不再比较端口）
+    // 不同端口不是同一监听，不应触发 hosts 改写。
     cfg.dns['proxy-server-nameserver'] = ['udp://127.0.0.1:5353'];
     const out2 = api.main(cfg);
     const p2 = out2.proxies.find((x) => x.name === '🇭🇰 香港 01 | 中转');
-    h.assertEqual(p2.server, '10.0.0.1', '端口不同时仍应触发 hosts 改写');
+    h.assertEqual(p2.server, 'hk1.example.com', '端口不同时不应触发 hosts 改写');
+    cfg.dns['proxy-server-nameserver'] = ['udp://127.0.0.1:7874'];
     // 无节点专属 DNS 策略时，私有 DNS 经 policy 生效：
     // listen 对应的本地监听 DNS 在提取时被置空，nameserver 中的私有 DNS 保留
     delete cfg.dns['proxy-server-nameserver-policy'];
     const out3 = api.main(cfg);
-    const privateDNS = out3.dns['proxy-server-nameserver-policy']['+.example.com'];
+    const privateDNS = out3.dns['proxy-server-nameserver-policy']['.example.com'];
     h.assert(!privateDNS.some((d) => d.includes('udp://127.0.0.1')), 'listen 对应的本地 DNS 不应被误留为私有 DNS');
     h.assert(privateDNS.includes('https://private.example-dns.com/dns-query'), 'nameserver 中的私有 DNS 仍应保留');
     h.assertDeep(out3.dns['default-nameserver'], chinaDohDNS);

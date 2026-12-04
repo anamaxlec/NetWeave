@@ -76,6 +76,11 @@ jobs:
                 # 测试文档跟随上游；本仓库的专属说明仍放在根 README。
                 git checkout --theirs -- "$file"
                 ;;
+              .github/workflows/format_and_test.yaml|.prettierignore)
+                # 本 fork 的 CI 只检查格式，并执行 NetWeave 专属的 Python 回归。
+                # 保留工作流的格式化排除规则，不接收上游的自动格式化提交。
+                git checkout --ours -- "$file"
+                ;;
               Test/suites/integration.js)
                 # 已包含 NetWeave 的回归断言；遇到冲突时保留本地测试，
                 # 避免上游移除/改写这些保护条件。其他上游测试文件仍正常合并。

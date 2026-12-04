@@ -1,2 +1,5 @@
 # Keep GitHub Actions workflow files out of Prettier to avoid workflow-token push restrictions
 .github/workflows/
+
+# Keep upstream dependency lockfile in pnpm-generated format
+pnpm-lock.yaml
