@@ -28,6 +28,11 @@ function withOptions(api, patch, fn) {
 function runIntegrationTests(h, api, fx, loadScript, script) {
   const scriptFile = typeof script === 'string' ? script : script.file;
   const meta = { full: scriptFile.endsWith('/mihomoScript.js') };
+  // NetWeave applies its downstream patches to the two mihomo variants only.
+  const netweaveVariant = meta.full || scriptFile.endsWith('/Script.js');
+  const netweaveTest = (name, test) => {
+    if (netweaveVariant) h.test(name, test);
+  };
   // ---------------- 节点过滤与标准化 ----------------
   h.section('集成测试 · 节点过滤与标准化');
   h.test('节点过滤与标准化：剔除无效节点、保留有效节点并补国旗', () => {
@@ -109,7 +114,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
 
   // ---------------- NetWeave downstream regressions ----------------
   h.section('集成测试 · NetWeave 下游保护');
-  h.test('BT 独立分组默认直连，DHT 域名和客户端 Peer 连接优先于国外流量兜底', () => {
+  netweaveTest('BT 独立分组默认直连，DHT 域名和客户端 Peer 连接优先于国外流量兜底', () => {
     const out = api.main(fx.minimalSubscription());
     const bt = groupByName(out['proxy-groups'], 'BT');
     h.assert(bt, 'BT 分组必须存在');
@@ -139,7 +144,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
-  h.test('FCM real-IP 保护在常规模式保留，极简模式无独立 FCM 分流', () => {
+  netweaveTest('FCM real-IP 保护在常规模式保留，极简模式无独立 FCM 分流', () => {
     const out = api.main(fx.typicalSubscription());
     h.assert(out['rule-providers'].googlefcm, 'googlefcm provider 必须存在');
     const filter = out.dns['fake-ip-filter'];
@@ -180,7 +185,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
 
   // ---------------- DNS 与 hosts ----------------
   h.section('集成测试 · DNS 与 hosts');
-  h.test('机场 DNS 优先：节点专属解析策略优先，未指定的节点回退机场 DNS，普通网站 DNS 不变', () =>
+  netweaveTest('机场 DNS 优先：节点专属解析策略优先，未指定的节点回退机场 DNS，普通网站 DNS 不变', () =>
     withOptions(api, { 优先机场DNS: true }, () => {
       const cfg = fx.minimalSubscription();
       cfg.dns = {
@@ -211,7 +216,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     }),
   );
 
-  h.test('机场 DNS 优先：缺少专用节点 DNS 时使用原始 nameserver，完全无订阅 DNS 时保持默认', () =>
+  netweaveTest('机场 DNS 优先：缺少专用节点 DNS 时使用原始 nameserver，完全无订阅 DNS 时保持默认', () =>
     withOptions(api, { 优先机场DNS: true }, () => {
       const cfg = fx.minimalSubscription();
       cfg.dns = { nameserver: ['https://private-airport.example/dns-query#DIRECT'] };
@@ -224,7 +229,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     }),
   );
 
-  h.test('机场 DNS 优先：遵循上游 hosts 改写规则，开关只扩大作用范围', () => {
+  netweaveTest('机场 DNS 优先：遵循上游 hosts 改写规则，开关只扩大作用范围', () => {
     const cfg = fx.minimalSubscription();
     cfg.hosts = { 'a.example.com': ['203.0.113.16'] };
     cfg.dns = { nameserver: ['https://private-airport.example/dns-query#DIRECT'] };
@@ -250,7 +255,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
-  h.test('默认与代理服务器 DNS 使用各自的固定公共 DNS；无专属策略时私有 DNS 合并写入节点域名 policy', () => {
+  netweaveTest('默认与代理服务器 DNS 使用各自的固定公共 DNS；无专属策略时私有 DNS 合并写入节点域名 policy', () => {
     const cfg = fx.typicalSubscription();
     // 移除 listen 触发条件与节点专属 DNS 策略，验证私有 DNS 经 policy 生效
     delete cfg.dns.listen;
@@ -430,7 +435,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       '不应把空值写入节点域名 policy',
     );
   });
-  h.test('新写法 proxy-server-nameserver 含 127.0.0.1 且 listen 含 0.0.0.0 时触发 hosts 改写', () => {
+  netweaveTest('新写法 proxy-server-nameserver 含 127.0.0.1 且 listen 含 0.0.0.0 时触发 hosts 改写', () => {
     const cfg = fx.typicalSubscription();
     // 新写法：listen 为 0.0.0.0:7874，proxy-server-nameserver 为 udp://127.0.0.1:7874，
     // 通配监听匹配同端口的回环 DNS，允许使用 hosts 改写。
@@ -455,7 +460,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assertDeep(out3.dns['default-nameserver'], chinaDohDNS);
     h.assertDeep(out3.dns['proxy-server-nameserver'], chinaDohDNS);
   });
-  h.test('无 dns/hosts 输入时生成默认配置', () => {
+  netweaveTest('无 dns/hosts 输入时生成默认配置', () => {
     const cfg = fx.typicalSubscription();
     delete cfg.dns;
     delete cfg.hosts;
@@ -555,7 +560,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(groupByName(out['proxy-groups'], 'AI').proxies.includes('🇭🇰 香港 A'), 'AI 组应含全部节点');
     }),
   );
-  h.test('独立展开节点：默认关闭，基础组和广告组不重复注册', () => {
+  netweaveTest('独立展开节点：默认关闭，基础组和广告组不重复注册', () => {
     h.assertEqual(api.ruleOptionsEnable.AI添加所有节点, false);
     h.assertEqual(api.ruleOptionsEnable.Google添加所有节点, false);
     h.assertEqual(api.ruleOptionsEnable.Nintendo添加所有节点, false);
@@ -563,7 +568,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assertEqual(api.ruleOptionsEnable.AdBlock添加所有节点, undefined);
     if (meta.full) h.assertEqual(api.ruleOptionsEnable.OpenAI添加所有节点, false);
   });
-  h.test('独立展开节点：只影响指定分流组，保留合并订阅节点前缀', () =>
+  netweaveTest('独立展开节点：只影响指定分流组，保留合并订阅节点前缀', () =>
     withOptions(api, { 分流组添加所有节点: false, AI添加所有节点: true, Google添加所有节点: false }, () => {
       const cfg = fx.minimalSubscription();
       cfg.proxies[0].name = '机场A 香港 A';
@@ -577,7 +582,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertDeep(groupByName(groups, 'AdBlock').proxies, ['REJECT', 'REJECT-DROP', 'PASS']);
     }),
   );
-  h.test('独立展开节点：全局开关仍覆盖所有普通分流组，关闭的组不会生成', () =>
+  netweaveTest('独立展开节点：全局开关仍覆盖所有普通分流组，关闭的组不会生成', () =>
     withOptions(api, { 分流组添加所有节点: true, AI添加所有节点: false, Google: false }, () => {
       const out = api.main(fx.minimalSubscription());
       const groups = out['proxy-groups'];
@@ -586,7 +591,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(!groupByName(groups, 'Google'));
     }),
   );
-  h.test('屏蔽国外QUIC 开关：启用时保护国内 IPv4/IPv6 流量，禁用时不拦截 UDP/443', () => {
+  netweaveTest('屏蔽国外QUIC 开关：启用时保护国内 IPv4/IPv6 流量，禁用时不拦截 UDP/443', () => {
     const enabled = api.main(fx.minimalSubscription());
     h.assert(enabled['rule-providers'].cn, 'cn 规则集应存在');
     h.assert(enabled['rule-providers']['geolocation-cn'], 'geolocation-cn 规则集应存在');
