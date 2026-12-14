@@ -22,10 +22,11 @@ function withOptions(api, patch, fn) {
 
 /**
  * 集成测试：直接调用 main() 对模拟订阅进行覆写并断言输出。
- * The upstream runner supplies (h, api, fixtures, loadScript, scriptFile).
+ * The upstream runner supplies a script descriptor with its file path and metadata.
  * Derive the full/lite variant from the script path for NetWeave-specific assertions.
  */
-function runIntegrationTests(h, api, fx, loadScript, scriptFile) {
+function runIntegrationTests(h, api, fx, loadScript, script) {
+  const scriptFile = typeof script === 'string' ? script : script.file;
   const meta = { full: scriptFile.endsWith('/mihomoScript.js') };
   // ---------------- 节点过滤与标准化 ----------------
   h.section('集成测试 · 节点过滤与标准化');
