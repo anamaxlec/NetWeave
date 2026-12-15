@@ -2,8 +2,8 @@ name: Sync upstream
 
 on:
   schedule:
-    # 每天 UTC 18:00（北京时间次日 02:00）检查一次上游更新
-    - cron: '0 18 * * *'
+    # 每天 UTC 18:17（北京时间次日 02:17）检查一次上游更新，避开整点高峰
+    - cron: '17 18 * * *'
   workflow_dispatch:
   push:
     branches: ['main']
