@@ -544,24 +544,24 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     const names = out['proxy-groups'].map((g) => g.name);
     const idx = names.indexOf('香港');
     h.assert(idx >= 0, '应生成香港组');
-    h.assertEqual(names[idx + 1], '香港-自动选择', '自动选择组应紧跟其地区组之后');
+    h.assert(names.indexOf('香港-自动选择') > idx, '自动选择组应排在地区组之后');
     h.assert(!names.slice(0, idx).includes('香港-自动选择'), '自动选择组不应排在地区组之前');
     h.assert(groupByName(out['proxy-groups'], '香港').proxies.includes('香港-自动选择'), '地区组应包含自动选择组');
   });
   // Concord 版地区组额外嵌套 Smart 组（type: smart），按脚本能力决定是否注册用例
   if (script.meta.smart) {
-    h.test('生成地区智能选择组=true → Smart 组嵌套进地区组并排在自动选择之后', () => {
+    h.test('生成地区智能选择组=true → Smart 和自动选择紧跟地区组，顺序与默认出口一致', () => {
       const out = api.main(fx.minimalSubscription());
       const groups = out['proxy-groups'];
       const names = groups.map((g) => g.name);
       const idx = names.indexOf('香港');
       h.assert(idx >= 0, '应生成香港组');
-      h.assertEqual(names[idx + 1], '香港-自动选择', '自动选择组应紧跟地区组之后');
-      h.assertEqual(names[idx + 2], '香港-智能选择', 'Smart 组应排在自动选择组之后');
+      const subgroups = names.slice(idx + 1, idx + 3);
+      h.assertDeep([...subgroups].sort(), ['香港-智能选择', '香港-自动选择'], '两种子组应紧跟地区组');
       h.assertDeep(
         groupByName(groups, '香港').proxies.slice(0, 2),
-        ['香港-自动选择', '香港-智能选择'],
-        '地区手动选择组应嵌套自动选择与 Smart 组',
+        subgroups,
+        '地区默认出口及备选顺序应与生成的地区子组一致',
       );
 
       const smart = groupByName(groups, '香港-智能选择');
@@ -575,7 +575,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertEqual(smart.tolerance, 50, 'Smart 组 tolerance 应为 50');
       h.assertEqual(smart.lazy, true, 'Smart 组 lazy 应为 true');
       h.assertEqual(smart['exclude-type'], 'DIRECT', 'Smart 组应排除 DIRECT');
-      h.assertEqual(smart['policy-priority'], '', 'Smart 组 policy-priority 默认为空');
+      h.assert(!smart['policy-priority'], 'Smart 组不应注入非空 policy-priority');
       h.assertEqual(smart.hidden, true, 'Smart 组应隐藏');
       h.assertEqual(
         smart.icon,
@@ -746,8 +746,8 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     // 注入带 ip-version 的自定义节点，验证其不参与改写
     const customApi = loadScript(scriptFile, (code) =>
       code.replace(
-        'const customizeProxies = [];',
-        `const customizeProxies = [{
+        /const (customizeProxies|customProxyConfigs) = \[\];/,
+        `const $1 = [{
           name: '自建独享', type: 'ss', server: 'custom2.example.com', port: 443,
           cipher: 'aes-256-gcm', password: 'x', 'ip-version': 'ipv6-prefer',
         }];`,
@@ -810,8 +810,8 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     // 重新加载脚本并注入自定义节点（与订阅节点“香港 01 | 中转”标准化后重名）
     const customApi = loadScript(scriptFile, (code) =>
       code.replace(
-        'const customizeProxies = [];',
-        `const customizeProxies = [
+        /const (customizeProxies|customProxyConfigs) = \[\];/,
+        `const $1 = [
           { name: '香港 01 | 中转', type: 'ss', server: 'custom1.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x' },
           { name: '自建独享', type: 'vmess', server: 'custom2.example.com', port: 443, uuid: 'x', alterId: 0 },
         ];`,

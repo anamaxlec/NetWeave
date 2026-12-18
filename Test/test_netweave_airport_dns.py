@@ -1,5 +1,6 @@
 """Regression tests for the opt-in airport DNS protection patch."""
 import importlib.util
+import re
 from pathlib import Path
 import unittest
 
@@ -27,6 +28,26 @@ class AirportDnsPatchTest(unittest.TestCase):
                 missing = original.replace(airport_dns.TOGGLE, '', 1)
                 self.assertNotEqual(original, missing)
                 self.assertEqual(airport_dns.patch_js(missing, path), original)
+
+    def test_effective_policy_insertion_accepts_both_fake_ip_initializers(self):
+        path = airport_dns.JS_FILES[0]
+        original = (ROOT / path).read_text(encoding='utf-8')
+        for expression in (
+            "originalDnsConfig['fake-ip-filter'] || []",
+            "toNonEmptyList(originalDnsConfig['fake-ip-filter'])",
+        ):
+            with self.subTest(expression=expression):
+                consumer = '  const proxyFakeIpFilter = originalFakeIpFilter.filter('
+                fixture = original.replace(airport_dns.EFFECTIVE, '', 1)
+                fixture, count = re.subn(
+                    r'(?m)^  const originalFakeIpFilter = .*;$',
+                    f'  const originalFakeIpFilter = {expression};',
+                    fixture,
+                )
+                self.assertEqual(count, 1)
+                patched = airport_dns.patch_js(fixture, path)
+                self.assertIn(airport_dns.EFFECTIVE + consumer, patched)
+                self.assertEqual(airport_dns.patch_js(patched, path), patched)
 
     def test_duplicate_toggle_rejected(self):
         path = airport_dns.JS_FILES[0]

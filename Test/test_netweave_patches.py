@@ -14,6 +14,7 @@ from netweave_patch_helpers import (  # noqa: E402
     verify_tw_full_js,
     verify_tw_static,
     verify_googlefcm_provider,
+    js_domain_provider_base,
     ensure_quic_rule,
     QUIC_RULE,
     ensure_fcm_preferred_exit_before_selected,
@@ -157,6 +158,19 @@ class NetWeavePatchTests(unittest.TestCase):
                 corrected = patch_static_text(displaced, path)
                 self.assertEqual(corrected, first)
                 self.assertEqual(patch_static_text(corrected, path), corrected)
+
+    def test_js_domain_provider_base_accepts_both_known_upstream_names(self):
+        path = Path('Script/Script.js')
+        source = (ROOT / path).read_text(encoding='utf-8')
+        for name in ('ruleProviderCommonDomain', 'domainRuleProviderBase'):
+            with self.subTest(name=name):
+                variant = re.sub(r'\b(?:ruleProviderCommonDomain|domainRuleProviderBase)\b', name, source)
+                self.assertEqual(js_domain_provider_base(variant), name)
+                verify_googlefcm_provider(variant, path)
+                with self.assertRaises(RuntimeError):
+                    verify_googlefcm_provider(variant.replace(f'...{name},', '...wrongBase,'), path)
+        with self.assertRaises(RuntimeError):
+            js_domain_provider_base('const newName = {\n};')
 
     def test_googlefcm_provider_accepts_upstream_cdn_changes(self):
         static = (ROOT / 'Config' / 'mihomoConfig.yaml').read_text(encoding='utf-8')

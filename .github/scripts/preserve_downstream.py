@@ -11,6 +11,7 @@ from netweave_patch_helpers import (
     ensure_fcm_preferred_exit_before_selected,
     QUIC_RULE,
     verify_googlefcm_provider,
+    js_domain_provider_base,
 )
 
 FCM_DOMAINS = [
@@ -176,7 +177,7 @@ def ensure_js_googlefcm_provider(text, path):
     absolute = start + relative
     block = (
         "\n  googlefcm: {\n"
-        "    ...ruleProviderCommonDomain,\n"
+        f"    ...{js_domain_provider_base(text)},\n"
         "    url: `\u0024{ruleSetBaseUrl}geosite/googlefcm.mrs`,\n"
         "    path: './ruleset/googlefcm.mrs',\n"
         "    'path-in-bundle': 'geo/geosite/googlefcm.mrs',\n"
@@ -467,6 +468,9 @@ def ensure_nintendo(text, path):
             ("  Steam: true, // Steam游戏平台\n", "  Nintendo: true, // 任天堂游戏平台\n"),
             ("  {\n    name: 'Steam',\n", "  {\n    name: 'Nintendo',\n    baseOption: selectBaseOption,\n    direct: true,\n    providers: {\n      nintendo: {\n        ...ruleProviderCommonDomain,\n        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',\n        path: './ruleset/nintendo.mrs',\n      },\n    },\n    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',\n    rules: ['RULE-SET,nintendo,Nintendo'],\n  },\n"),
         ]
+        domain_base = js_domain_provider_base(text)
+        pairs = [(anchor, block.replace("...ruleProviderCommonDomain,", f"...{domain_base},"))
+                 for anchor, block in pairs]
     else:
         pairs = [
             ("  steam:\n", "  nintendo:\n    <<: *rule_providers_domain\n    url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs'\n    path: './ruleset/nintendo.mrs'\n"),

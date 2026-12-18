@@ -207,6 +207,17 @@ def verify_tw_full_js(text, path):
     if start == -1 or end == -1 or "name: '台湾'" not in text[start:end]:
         raise RuntimeError(f'{path}: TW region missing from full script')
 
+def js_domain_provider_base(text):
+    """Recognize both known upstream names, and reject unknown or ambiguous layouts."""
+    declarations = re.findall(
+        r"(?m)^const (ruleProviderCommonDomain|domainRuleProviderBase) = \{[ \t]*$",
+        text,
+    )
+    if len(declarations) != 1:
+        raise RuntimeError('expected exactly one known JS domain rule provider base')
+    return declarations[0]
+
+
 def verify_googlefcm_provider(text, path):
     """Check the always-available domain provider without pinning a CDN hostname.
 
@@ -237,7 +248,7 @@ def verify_googlefcm_provider(text, path):
         if not found:
             raise RuntimeError(f'{path}: base googlefcm provider missing')
         block = found.group('body')
-        required = ("...ruleProviderCommonDomain,", "path: './ruleset/googlefcm.mrs'",
+        required = (f"...{js_domain_provider_base(text)},", "path: './ruleset/googlefcm.mrs'",
                     "'path-in-bundle': 'geo/geosite/googlefcm.mrs'")
         url = re.search(r"(?m)^    url: (?:'([^']+)'|`([^`]+)`),\s*$", block)
         value = next((v for v in url.groups() if v), '') if url else ''
