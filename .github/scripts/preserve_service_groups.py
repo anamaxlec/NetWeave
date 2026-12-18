@@ -1,6 +1,8 @@
 from pathlib import Path
 import re
 
+from netweave_patch_helpers import js_domain_provider_base
+
 FULL_JS = Path('Script/mihomoScript.js')
 FULL_STATIC = Path('Config/mihomoConfig.yaml')
 
@@ -54,7 +56,7 @@ def ensure_js_option(text, service):
     return text[:idx] + line + text[idx:]
 
 
-def js_service_block(service):
+def js_service_block(service, domain_base):
     default_line = f"    defaultSelected: '{service['default']}',\n" if service['default'] else ''
     filename = service['url'].rsplit('/', 1)[-1]
     return (
@@ -64,7 +66,7 @@ def js_service_block(service):
         f"{default_line}"
         "    providers: {\n"
         f"      {service['provider']}: {{\n"
-        "        ...ruleProviderCommonDomain,\n"
+        f"        ...{domain_base},\n"
         "        url: " + chr(96) + "${ruleSetBaseUrl}geosite/" + filename + chr(96) + ",\n"
         f"        path: './ruleset/{service['provider']}.mrs',\n"
         f"        'path-in-bundle': 'geo/geosite/{filename}',\n"
@@ -84,7 +86,7 @@ def ensure_js_service(text, service):
     idx = text.find(marker)
     if idx == -1:
         raise RuntimeError(f"mihomoScript.js: Google service marker not found for {service['name']}")
-    return text[:idx] + js_service_block(service) + text[idx:]
+    return text[:idx] + js_service_block(service, js_domain_provider_base(text)) + text[idx:]
 
 
 def detach_github_from_microsoft_js(text):
@@ -99,7 +101,7 @@ def detach_github_from_microsoft_js(text):
     # URL can change upstream. Remove github by its provider structure, independent of CDN.
     github_provider = re.compile(
         r"(?m)^      github: \{\n"
-        r"        \.\.\.ruleProviderCommonDomain,\n"
+        rf"        \.\.\.{js_domain_provider_base(text)},\n"
         r"        url: [^\n]+,\n"
         r"        path: '\./ruleset/github.mrs',\n"
         r"        'path-in-bundle': 'geo/geosite/github.mrs',\n"
@@ -304,7 +306,7 @@ def verify_service_provider(text, service, is_js):
             rf"(?ms)^      {re.escape(provider)}: \{{\n(?P<body>.*?)^      \}},\n",
             segment,
         )
-        expected_type = '...ruleProviderCommonDomain,'
+        expected_type = f'...{js_domain_provider_base(text)},'
         expected_bundle = f"'path-in-bundle': 'geo/geosite/{filename}'"
     else:
         match = re.search(

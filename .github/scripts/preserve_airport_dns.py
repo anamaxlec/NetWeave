@@ -94,7 +94,8 @@ def patch_js(text, path):
         text = once(text, HOSTS_BEFORE, HOSTS_AFTER, path)
 
     if 'const effectiveProxyServerPolicy = ruleOptionsEnable.优先机场DNS' not in text:
-        anchor = "  const originalFakeIpFilter = originalDnsConfig['fake-ip-filter'] || [];"
+        # Insert before the consumer; upstream may normalize the source with toNonEmptyList().
+        anchor = '  const proxyFakeIpFilter = originalFakeIpFilter.filter('
         text = once(text, anchor, EFFECTIVE + anchor, path)
 
     if "'proxy-server-nameserver-policy': effectiveProxyServerPolicy" not in text:
