@@ -119,8 +119,9 @@ def replace_js_array_constant(text, name, path):
 
 
 def ensure_js_upstream_dns_values(text, path):
-    text = replace_js_array_constant(text, 'defaultDNS', path)
-    text = replace_js_array_constant(text, 'proxyServerDNS', path)
+    for legacy, current in (('defaultDNS', 'defaultDns'), ('proxyServerDNS', 'proxyServerDns')):
+        name = current if f'const {current} = [' in text else legacy
+        text = replace_js_array_constant(text, name, path)
     return text
 
 
@@ -146,14 +147,14 @@ def patch_js_dns(text, path):
     text = ensure_js_china_doh(text, path)
 
     default_ns = re.compile(
-        r"(?m)^(\s*)'default-nameserver':\s*(?:defaultDNS|chinaDNS|chinaDohDNS),\s*$"
+        r"(?m)^(\s*)'default-nameserver':\s*(?:defaultDNS|defaultDns|chinaDNS|chinaDns|chinaDohDNS),\s*$"
     )
     if not default_ns.search(text):
         raise RuntimeError(f'{path}: supported default-nameserver layout not found')
     text = default_ns.sub(r"\1'default-nameserver': chinaDohDNS,", text, count=1)
 
     proxy_ns = re.compile(
-        r"(?m)^(\s*)'proxy-server-nameserver':\s*(?:proxyServerDNS|chinaDNS|chinaDohDNS),\s*$"
+        r"(?m)^(\s*)'proxy-server-nameserver':\s*(?:proxyServerDNS|proxyServerDns|chinaDNS|chinaDns|chinaDohDNS),\s*$"
     )
     if not proxy_ns.search(text):
         raise RuntimeError(f'{path}: supported proxy-server-nameserver layout not found')
@@ -248,7 +249,8 @@ def main():
             raise RuntimeError(f'{file}: encrypted default DNS policy not preserved')
         if "'proxy-server-nameserver': chinaDohDNS," not in text:
             raise RuntimeError(f'{file}: encrypted proxy-server DNS policy not preserved')
-        for name in ('defaultDNS', 'proxyServerDNS'):
+        for legacy, current in (('defaultDNS', 'defaultDns'), ('proxyServerDNS', 'proxyServerDns')):
+            name = current if f'const {current} = [' in text else legacy
             start = text.find(f'const {name} = [')
             end = text.find('];', start)
             if start == -1 or end == -1 or not all(item in text[start:end] for item in CHINA_DOH):

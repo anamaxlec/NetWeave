@@ -353,7 +353,9 @@ def ensure_js_foreign_nameserver(text, path):
         raise RuntimeError(f'{path}: generated dns/hosts block boundaries not found')
 
     block = text[dns_start:hosts_start]
-    if '    nameserver: foreignDNS,\n' in block:
+    name = 'foreignDns' if 'const foreignDns = [' in text else 'foreignDNS'
+    line = f'    nameserver: {name},\n'
+    if line in block:
         return text
 
     marker = "    'nameserver-policy': {\n"
@@ -362,7 +364,7 @@ def ensure_js_foreign_nameserver(text, path):
         raise RuntimeError(f'{path}: generated nameserver-policy insertion point not found')
 
     absolute = dns_start + relative
-    return text[:absolute] + '    nameserver: foreignDNS,\n' + text[absolute:]
+    return text[:absolute] + line + text[absolute:]
 
 
 def ensure_static_fcm_ipv6_prefer(text, path):
@@ -540,19 +542,19 @@ def patch_js(path):
     text = ensure_js_service_before_cn_fallback(text, path)
     text = ensure_nintendo(text, path)
 
-    default_ns = re.compile(r"(?m)^(\s*)'default-nameserver':\s*(?:chinaDNS|chinaDohDNS),\s*$")
+    default_ns = re.compile(r"(?m)^(\s*)'default-nameserver':\s*(?:chinaDNS|chinaDns|chinaDohDNS),\s*$")
     if not default_ns.search(text):
         raise RuntimeError(f'{path}: default-nameserver not found')
     text = default_ns.sub(r"\1'default-nameserver': chinaDohDNS,", text, count=1)
 
-    cn_policy = re.compile(r"(?m)^(\s*)'rule-set:cn':\s*(?:chinaDNS|chinaDohDNS),\s*$")
+    cn_policy = re.compile(r"(?m)^(\s*)'rule-set:cn':\s*(?:chinaDNS|chinaDns|chinaDohDNS),\s*$")
     match = cn_policy.search(text)
     if not match:
         raise RuntimeError(f'{path}: nameserver-policy rule-set:cn not found')
     policy_indent = match.group(1)
     text = cn_policy.sub(f"{policy_indent}'rule-set:cn': chinaDohDNS,", text, count=1)
 
-    geo_policy = re.compile(r"(?m)^\s*'rule-set:geolocation-cn':\s*(?:chinaDNS|chinaDohDNS),\s*$")
+    geo_policy = re.compile(r"(?m)^\s*'rule-set:geolocation-cn':\s*(?:chinaDNS|chinaDns|chinaDohDNS),\s*$")
     if geo_policy.search(text):
         text = geo_policy.sub(
             f"{policy_indent}'rule-set:geolocation-cn': chinaDohDNS,",
@@ -608,7 +610,7 @@ def main():
                     raise RuntimeError(f'{path}: missing protected FCM domain {domain}')
             required = [
                 "'default-nameserver': chinaDohDNS,",
-                'nameserver: foreignDNS,',
+                'nameserver: foreignDns,' if 'const foreignDns = [' in text else 'nameserver: foreignDNS,',
                 "'rule-set:cn': chinaDohDNS,",
                 "'rule-set:geolocation-cn': chinaDohDNS,",
             ]
@@ -645,7 +647,7 @@ def main():
     ]:
         if required not in js_fcm:
             raise RuntimeError(f'FCM IPv6-prefer downstream protection failed: JS service config missing {required}')
-    if 'groupProxies.unshift(svc.preferredDirect)' not in full_js:
+    if not re.search(r'(?:groupProxies|functionalGroupProxies)\.unshift\(svc\.preferredDirect\)', full_js):
         raise RuntimeError('FCM IPv6-prefer downstream protection failed: preferredDirect injection missing')
 
     for forbidden in ["name: 'Crypto'", 'RULE-SET,cryptocurrency,Crypto', 'category-cryptocurrency.mrs']:

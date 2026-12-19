@@ -17,10 +17,22 @@ class ServiceNodesPatchTest(unittest.TestCase):
                 original = (ROOT / path).read_text(encoding='utf-8')
                 self.assertEqual(service_nodes.patch_js(original, path), original)
                 upstream = original.replace('\n\n' + service_nodes.REGISTER, '', 1)
-                upstream = upstream.replace(service_nodes.NEW_LINE, service_nodes.OLD_LINE, 1)
-                upstream = upstream.replace(service_nodes.NEW_MEMBER, service_nodes.OLD_MEMBER, 1)
+                old_line, new_line, old_member, new_member = service_nodes.expansion_anchors(original)
+                upstream = upstream.replace(new_line, old_line, 1).replace(new_member, old_member, 1)
                 self.assertNotEqual(upstream, original)
                 self.assertEqual(service_nodes.patch_js(upstream, path), original)
+
+    def test_upstream_renamed_service_proxy_list(self):
+        path = service_nodes.JS_FILES[0]
+        source = (
+            service_nodes.ANCHOR + '\n'
+            "    const functionalGroupProxies = svc.includeAll\n"
+            "            ...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),\n"
+        )
+        result = service_nodes.patch_js(source, path)
+        self.assertIn("const functionalGroupProxies = svc.includeAll", result)
+        self.assertIn("...(addAllNodes ? allProxyNames : []),", result)
+        self.assertEqual(service_nodes.patch_js(result, path), result)
 
     def test_duplicate_registration_rejected(self):
         path = service_nodes.JS_FILES[0]

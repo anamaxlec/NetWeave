@@ -16,16 +16,28 @@ def once(text, before, after, path):
     return text.replace(before, after, 1)
 
 
+def expansion_anchors(text):
+    old_line, new_line = OLD_LINE, NEW_LINE
+    old_member, new_member = OLD_MEMBER, NEW_MEMBER
+    if 'const functionalGroupProxies = svc.includeAll' in text:
+        old_line = old_line.replace('groupProxies', 'functionalGroupProxies')
+        new_line = new_line.replace('groupProxies', 'functionalGroupProxies')
+        old_member = old_member.replace('allProxiesNames', 'allProxyNames')
+        new_member = new_member.replace('allProxiesNames', 'allProxyNames')
+    return old_line, new_line, old_member, new_member
+
+
 def patch_js(text, path):
+    old_line, new_line, old_member, new_member = expansion_anchors(text)
     if REGISTER not in text:
         text = once(text, ANCHOR, ANCHOR + '\n\n' + REGISTER, path)
-    if NEW_LINE not in text:
-        text = once(text, OLD_LINE, NEW_LINE, path)
-    if NEW_MEMBER not in text:
-        text = once(text, OLD_MEMBER, NEW_MEMBER, path)
-    if any(text.count(part) != 1 for part in (REGISTER, NEW_LINE, NEW_MEMBER)):
+    if new_line not in text:
+        text = once(text, old_line, new_line, path)
+    if new_member not in text:
+        text = once(text, old_member, new_member, path)
+    if any(text.count(part) != 1 for part in (REGISTER, new_line, new_member)):
         raise RuntimeError(f'{path}: missing or duplicate per-service expansion patch')
-    if OLD_MEMBER in text:
+    if old_member in text:
         raise RuntimeError(f'{path}: stale global-only node expansion')
     return text
 

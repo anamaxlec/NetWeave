@@ -21,6 +21,8 @@ const ruleOptionsEnable = {
   // 以下为分流策略配置
   FCM: true, // GoogleFCM服务
   YouTube: true, // YouTube视频平台
+  Gemini: true,
+  OpenAI: true,
   Google: true, // Google服务
   AI: true, // 国外AI服务
   GitHub: true, // GitHub代码托管平台
@@ -430,6 +432,84 @@ const serviceConfigs = [
     rules: ['RULE-SET,youtube,YouTube'],
   },
   {
+    name: 'Gemini',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      google_gemini: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/google-gemini`,
+        path: './ruleset/google_gemini.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}Google.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,gemini.google.com,Gemini',
+      'DOMAIN-SUFFIX,gemini.google,Gemini',
+      'DOMAIN-SUFFIX,aistudio.google.com,Gemini',
+      'DOMAIN-SUFFIX,ai.studio,Gemini',
+      'DOMAIN-SUFFIX,ai.google.dev,Gemini',
+      'DOMAIN-SUFFIX,generativelanguage.googleapis.com,Gemini',
+      'DOMAIN-SUFFIX,notebooklm.google,Gemini',
+      'DOMAIN-SUFFIX,notebooklm.google.com,Gemini',
+      'DOMAIN,geminiweb-pa.clients.google.com,Gemini',
+      'DOMAIN,geminiweb-pa.clients6.google.com,Gemini',
+      'DOMAIN,alkalimakersuite-pa.clients.google.com,Gemini',
+      'DOMAIN,alkalimakersuite-pa.clients6.google.com,Gemini',
+      'RULE-SET,google_gemini,Gemini',
+    ],
+  },
+  {
+    name: 'OpenAI',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      openai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/openai`,
+        path: './ruleset/openai.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}OpenAI.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,openai.com,OpenAI',
+      'DOMAIN-SUFFIX,chatgpt.com,OpenAI',
+      'DOMAIN-SUFFIX,chat.com,OpenAI',
+      'DOMAIN-SUFFIX,sora.com,OpenAI',
+      'DOMAIN-SUFFIX,oaistatic.com,OpenAI',
+      'DOMAIN-SUFFIX,oaiusercontent.com,OpenAI',
+      'RULE-SET,openai,OpenAI',
+    ],
+  },
+  {
+    name: 'Meta',
+    baseOption: selectBaseOption,
+    providers: {
+      meta: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
+        path: './ruleset/meta.mrs',
+      },
+      facebook_ip: {
+        ...ipCidrRuleProviderBase,
+        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
+        path: './ruleset/facebook_ip.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}Meta.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,meta.ai,Meta',
+      'DOMAIN-SUFFIX,meta.com,Meta',
+      'DOMAIN-SUFFIX,metaaiusercontent.com,Meta',
+      'DOMAIN-SUFFIX,metaaivm.com,Meta',
+      'DOMAIN-SUFFIX,llama.com,Meta',
+      'DOMAIN-SUFFIX,muse.ai,Meta',
+      'DOMAIN-SUFFIX,vibes.ai,Meta',
+      'RULE-SET,meta,Meta',
+    ],
+    ipRules: ['RULE-SET,facebook_ip,Meta'],
+  },
+  {
     name: 'Google',
     baseOption: selectBaseOption,
     providers: {
@@ -447,25 +527,6 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Google.svg`,
     rules: ['RULE-SET,google,Google'],
     ipRules: ['RULE-SET,google_ip,Google'],
-  },
-  {
-    name: 'AI',
-    baseOption: selectBaseOption,
-    defaultSelected: '美国',
-    providers: {
-      ai: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
-        path: './ruleset/ai.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}OpenAI.svg`,
-    rules: [
-      'RULE-SET,ai,AI',
-      'DOMAIN,cdn.usefathom.com,AI',
-      'DOMAIN-SUFFIX,intercom.io,AI',
-      'DOMAIN-SUFFIX,intercomcdn.com,AI',
-    ],
   },
   {
     name: 'GitHub',
@@ -610,25 +671,6 @@ const serviceConfigs = [
     },
     icon: `${iconBaseUrl}Reddit.svg`,
     rules: ['RULE-SET,reddit,Reddit'],
-  },
-  {
-    name: 'Meta',
-    baseOption: selectBaseOption,
-    providers: {
-      meta: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
-        path: './ruleset/meta.mrs',
-      },
-      facebook_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
-        path: './ruleset/facebook_ip.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Meta.svg`,
-    rules: ['RULE-SET,meta,Meta'],
-    ipRules: ['RULE-SET,facebook_ip,Meta'],
   },
   {
     name: 'Line',
@@ -781,6 +823,20 @@ const serviceConfigs = [
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
     rules: ['RULE-SET,category-ads,AdBlock'],
+  },
+  {
+    name: 'AI',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      ai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
+        path: './ruleset/ai.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}OpenAI.svg`,
+    rules: ['RULE-SET,ai,AI'],
   },
 ];
 
