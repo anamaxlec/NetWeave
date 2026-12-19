@@ -33,6 +33,58 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
   const netweaveTest = (name, test) => {
     if (netweaveVariant) h.test(name, test);
   };
+  if (meta.full || scriptFile.endsWith('/concordScript.js')) {
+    h.test('OpenAI 与 Gemini 独立分流，通用 AI 位于服务规则之后', () => {
+      const out = api.main(fx.typicalSubscription());
+      const fallback = out.rules.indexOf('RULE-SET,ai,AI');
+      const generalGoogle = out.rules.indexOf('RULE-SET,google,Google');
+      h.assert(fallback > generalGoogle && generalGoogle >= 0);
+      for (const [group, provider, host] of [
+        ['Gemini', 'google_gemini', 'gemini.google.com'],
+        ['OpenAI', 'openai', 'openai.com'],
+      ]) {
+        h.assert(groupByName(out['proxy-groups'], group));
+        h.assert(out['rule-providers'][provider]);
+        for (const rule of [`DOMAIN-SUFFIX,${host},${group}`, `RULE-SET,${provider},${group}`]) {
+          const index = out.rules.indexOf(rule);
+          h.assert(index >= 0 && index < generalGoogle, rule);
+        }
+      }
+      for (const rule of ['RULE-SET,meta,Meta', 'RULE-SET,github,GitHub', 'RULE-SET,microsoft,Microsoft']) {
+        const index = out.rules.indexOf(rule);
+        h.assert(index >= 0 && index < fallback, rule);
+      }
+      h.assertEqual(out.rules.filter((rule) => rule.endsWith(',AI')).join(), 'RULE-SET,ai,AI');
+    });
+    h.test('Meta 全量分流：AI 域名与 Meta 规则集先于通用 AI', () => {
+      const out = api.main(fx.typicalSubscription());
+      h.assert(groupByName(out['proxy-groups'], 'Meta'));
+      h.assert(out['rule-providers'].meta);
+      const generic = out.rules.indexOf('RULE-SET,ai,AI');
+      h.assert(generic >= 0);
+      for (const host of [
+        'meta.ai',
+        'meta.com',
+        'metaaiusercontent.com',
+        'metaaivm.com',
+        'llama.com',
+        'muse.ai',
+        'vibes.ai',
+      ]) {
+        const rule = `DOMAIN-SUFFIX,${host},Meta`;
+        h.assert(out.rules.indexOf(rule) >= 0 && out.rules.indexOf(rule) < generic, rule);
+        h.assertEqual(out.rules.filter((entry) => entry === rule).length, 1);
+      }
+      const provider = out.rules.indexOf('RULE-SET,meta,Meta');
+      h.assert(provider >= 0 && provider < generic);
+      h.assert(out.rules.includes('RULE-SET,facebook_ip,Meta'));
+      withOptions(api, { Meta: false }, () => {
+        const disabled = api.main(fx.typicalSubscription());
+        h.assert(!groupByName(disabled['proxy-groups'], 'Meta'));
+        h.assert(!disabled.rules.some((rule) => rule.endsWith(',Meta')));
+      });
+    });
+  }
   // ---------------- 节点过滤与标准化 ----------------
   h.section('集成测试 · 节点过滤与标准化');
   h.test('节点过滤与标准化：剔除无效节点、保留有效节点并补国旗', () => {

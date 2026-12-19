@@ -805,15 +805,37 @@ rules:
   # 代理规则（非IP类）
   - RULE-SET,googlefcm,FCM
   - RULE-SET,youtube,YouTube
+  - DOMAIN-SUFFIX,gemini.google.com,Gemini
+  - DOMAIN-SUFFIX,gemini.google,Gemini
+  - DOMAIN-SUFFIX,aistudio.google.com,Gemini
+  - DOMAIN-SUFFIX,ai.studio,Gemini
+  - DOMAIN-SUFFIX,ai.google.dev,Gemini
+  - DOMAIN-SUFFIX,generativelanguage.googleapis.com,Gemini
+  - DOMAIN-SUFFIX,notebooklm.google,Gemini
+  - DOMAIN-SUFFIX,notebooklm.google.com,Gemini
+  - DOMAIN,geminiweb-pa.clients.google.com,Gemini
+  - DOMAIN,geminiweb-pa.clients6.google.com,Gemini
+  - DOMAIN,alkalimakersuite-pa.clients.google.com,Gemini
+  - DOMAIN,alkalimakersuite-pa.clients6.google.com,Gemini
   - RULE-SET,google_gemini,Gemini
+  - DOMAIN-SUFFIX,openai.com,OpenAI
+  - DOMAIN-SUFFIX,chatgpt.com,OpenAI
+  - DOMAIN-SUFFIX,chat.com,OpenAI
+  - DOMAIN-SUFFIX,sora.com,OpenAI
+  - DOMAIN-SUFFIX,oaistatic.com,OpenAI
+  - DOMAIN-SUFFIX,oaiusercontent.com,OpenAI
   - RULE-SET,openai,OpenAI
   - RULE-SET,anthropic,Anthropic
   - RULE-SET,github,GitHub
+  - DOMAIN-SUFFIX,meta.ai,Meta
+  - DOMAIN-SUFFIX,meta.com,Meta
+  - DOMAIN-SUFFIX,metaaiusercontent.com,Meta
+  - DOMAIN-SUFFIX,metaaivm.com,Meta
+  - DOMAIN-SUFFIX,llama.com,Meta
+  - DOMAIN-SUFFIX,muse.ai,Meta
+  - DOMAIN-SUFFIX,vibes.ai,Meta
+  - RULE-SET,meta,Meta
   - RULE-SET,google,Google
-  - RULE-SET,ai,AI
-  - DOMAIN,cdn.usefathom.com,AI
-  - DOMAIN-SUFFIX,intercom.io,AI
-  - DOMAIN-SUFFIX,intercomcdn.com,AI
   - RULE-SET,microsoft,Microsoft
   - RULE-SET,apple,Apple
   - RULE-SET,telegram,Telegram
@@ -822,7 +844,6 @@ rules:
   - RULE-SET,tiktok,TikTok
   - RULE-SET,twitter,Twitter
   - RULE-SET,reddit,Reddit
-  - RULE-SET,meta,Meta
   - RULE-SET,line,Line
   - RULE-SET,netflix,Netflix
   - RULE-SET,emby,Emby
@@ -831,6 +852,7 @@ rules:
   - RULE-SET,paypal,PayPal
   - RULE-SET,patreon,Patreon
   - RULE-SET,ehentai,EHentai
+  - RULE-SET,ai,AI
   - RULE-SET,geolocation-!cn,默认代理
   - RULE-SET,geolocation-cn,直连
 

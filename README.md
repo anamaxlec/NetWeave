@@ -228,6 +228,8 @@ https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Script/Script.js
 
 全量版包含更多独立分流策略组；精简版保留核心分流逻辑，适合不需要大量策略组的场景。
 
+全量版的 `Meta` 组优先于通用 `AI` 分流。Facebook、Instagram、WhatsApp、Threads、Quest 等由 Meta 规则集覆盖；Meta AI（含 API）、Llama、Muse、Vibes 和相关资源域名另有显式兜底。OpenAI（ChatGPT、API、Sora）和 Gemini（含 AI Studio、Gemini API）也各走独立组；通用 `AI` 放在独立业务规则之后。精简版不新增独立分流组。
+
 ## 配置文件
 
 ### 全量版

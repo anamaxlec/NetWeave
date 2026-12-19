@@ -19,7 +19,7 @@ from netweave_patch_helpers import (  # noqa: E402
     QUIC_RULE,
     ensure_fcm_preferred_exit_before_selected,
 )
-from preserve_upstream_compat import patch_static_dns
+from preserve_upstream_compat import CHINA_DOH, patch_js_dns, patch_static_dns
 from preserve_downstream import ensure_static_fcm_ipv6_prefer
 
 
@@ -55,6 +55,27 @@ class NetWeavePatchTests(unittest.TestCase):
                     indentation = '  ' if layout == 'nested' else ''
                     self.assertIn(indentation + 'defaultDNS:', patched)
                     self.assertIn(indentation + 'chinaDohDNS:', patched)
+
+    def test_js_dns_replay_accepts_upstream_renamed_constants(self):
+        for default, proxy, china in (
+            ('defaultDNS', 'proxyServerDNS', 'chinaDNS'),
+            ('defaultDns', 'proxyServerDns', 'chinaDns'),
+        ):
+            source = (
+                f"const {default} = ['114.114.114.114'];\n"
+                f"const {proxy} = ['114.114.114.114'];\n"
+                f"const {china} = ['223.5.5.5#DIRECT'];\n"
+                "/**\n * hosts 匹配优先级\n */\n"
+                "const dns = {\n"
+                f"  'default-nameserver': {default},\n"
+                f"  'proxy-server-nameserver': {proxy},\n"
+                "};\n"
+            )
+            result = patch_js_dns(source, Path('Script/Script.js'))
+            self.assertNotIn('114.114.114.114', result)
+            for url in CHINA_DOH:
+                self.assertEqual(result.count(url), 3)
+            self.assertEqual(patch_js_dns(result, Path('Script/Script.js')), result)
 
     def test_tw_and_fcm_replay_supports_flat_proxy_anchors(self):
         for name in ('mihomoConfig.yaml', 'mihomoConfigLite.yaml'):
@@ -118,6 +139,25 @@ class NetWeavePatchTests(unittest.TestCase):
                             ensure_fcm_preferred_exit_before_selected(result, Path('Script/mihomoScript.js')),
                             result,
                         )
+
+    def test_fcm_replay_accepts_renamed_functional_group_proxies(self):
+        source = (
+            "  for (const svc of serviceGroupConfigs) {\n"
+            "    const functionalGroupProxies = [];\n"
+            "    const selected = functionalGroupProxies.includes(svc.defaultSelected) ? svc.defaultSelected : undefined;\n"
+            "  }\n"
+            "  functionalGroups.push({\n"
+            "    ...selectBaseOption,\n"
+            "    name: '漏网之鱼',\n"
+            "  });\n"
+        )
+        path = Path('Script/mihomoScript.js')
+        result = ensure_fcm_preferred_exit_before_selected(source, path)
+        self.assertLess(
+            result.index('functionalGroupProxies.unshift(svc.preferredDirect)'),
+            result.index('const selected'),
+        )
+        self.assertEqual(ensure_fcm_preferred_exit_before_selected(result, path), result)
 
     def test_bt_group_order_is_stable_across_downstream_replays(self):
         from preserve_bt import patch_static_text

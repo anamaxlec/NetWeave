@@ -333,9 +333,13 @@ def ensure_fcm_preferred_exit_before_selected(text, path):
     if loop_start == -1:
         raise RuntimeError(f'{path}: service group construction loop not found')
     loop = text[loop_start:loop_end]
+    names = re.findall(r'(?m)^    (?:let|const) (groupProxies|functionalGroupProxies) =', loop)
+    if len(names) != 1:
+        raise RuntimeError(f'{path}: expected one service proxy list declaration')
+    proxies = names[0]
     preferred_block = (
-        "    if (svc.preferredDirect && !groupProxies.includes(svc.preferredDirect)) {\n"
-        "      groupProxies.unshift(svc.preferredDirect);\n"
+        f"    if (svc.preferredDirect && !{proxies}.includes(svc.preferredDirect)) {{\n"
+        f"      {proxies}.unshift(svc.preferredDirect);\n"
         "    }\n\n"
     )
     if loop.count(preferred_block) > 1:
@@ -346,7 +350,7 @@ def ensure_fcm_preferred_exit_before_selected(text, path):
     if loop.count(marker) != 1:
         raise RuntimeError(f'{path}: selected calculation missing or ambiguous')
     selected_pos = loop.index(marker)
-    if 'groupProxies' not in loop[:selected_pos]:
+    if not re.search(rf'(?m)^    (?:let|const) {proxies} =', loop[:selected_pos]):
         raise RuntimeError(f'{path}: groupProxies must be built before selection')
 
     loop = loop[:selected_pos] + preferred_block + loop[selected_pos:]

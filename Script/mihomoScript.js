@@ -512,7 +512,21 @@ const serviceConfigs = [
       },
     },
     icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png',
-    rules: ['RULE-SET,google_gemini,Gemini'],
+    rules: [
+      'DOMAIN-SUFFIX,gemini.google.com,Gemini',
+      'DOMAIN-SUFFIX,gemini.google,Gemini',
+      'DOMAIN-SUFFIX,aistudio.google.com,Gemini',
+      'DOMAIN-SUFFIX,ai.studio,Gemini',
+      'DOMAIN-SUFFIX,ai.google.dev,Gemini',
+      'DOMAIN-SUFFIX,generativelanguage.googleapis.com,Gemini',
+      'DOMAIN-SUFFIX,notebooklm.google,Gemini',
+      'DOMAIN-SUFFIX,notebooklm.google.com,Gemini',
+      'DOMAIN,geminiweb-pa.clients.google.com,Gemini',
+      'DOMAIN,geminiweb-pa.clients6.google.com,Gemini',
+      'DOMAIN,alkalimakersuite-pa.clients.google.com,Gemini',
+      'DOMAIN,alkalimakersuite-pa.clients6.google.com,Gemini',
+      'RULE-SET,google_gemini,Gemini',
+    ],
   },
   {
     name: 'OpenAI',
@@ -527,7 +541,15 @@ const serviceConfigs = [
       },
     },
     icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
-    rules: ['RULE-SET,openai,OpenAI'],
+    rules: [
+      'DOMAIN-SUFFIX,openai.com,OpenAI',
+      'DOMAIN-SUFFIX,chatgpt.com,OpenAI',
+      'DOMAIN-SUFFIX,chat.com,OpenAI',
+      'DOMAIN-SUFFIX,sora.com,OpenAI',
+      'DOMAIN-SUFFIX,oaistatic.com,OpenAI',
+      'DOMAIN-SUFFIX,oaiusercontent.com,OpenAI',
+      'RULE-SET,openai,OpenAI',
+    ],
   },
   {
     name: 'Anthropic',
@@ -559,6 +581,36 @@ const serviceConfigs = [
     rules: ['RULE-SET,github,GitHub'],
   },
   {
+    name: 'Meta',
+    baseOption: selectBaseOption,
+    providers: {
+      meta: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
+        path: './ruleset/meta.mrs',
+        'path-in-bundle': 'geo/geosite/meta.mrs',
+      },
+      facebook_ip: {
+        ...ipCidrRuleProviderBase,
+        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
+        path: './ruleset/facebook_ip.mrs',
+        'path-in-bundle': 'geo/geoip/facebook.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}Meta.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,meta.ai,Meta',
+      'DOMAIN-SUFFIX,meta.com,Meta',
+      'DOMAIN-SUFFIX,metaaiusercontent.com,Meta',
+      'DOMAIN-SUFFIX,metaaivm.com,Meta',
+      'DOMAIN-SUFFIX,llama.com,Meta',
+      'DOMAIN-SUFFIX,muse.ai,Meta',
+      'DOMAIN-SUFFIX,vibes.ai,Meta',
+      'RULE-SET,meta,Meta',
+    ],
+    ipRules: ['RULE-SET,facebook_ip,Meta'],
+  },
+  {
     name: 'Google',
     baseOption: selectBaseOption,
     providers: {
@@ -578,26 +630,6 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Google.svg`,
     rules: ['RULE-SET,google,Google'],
     ipRules: ['RULE-SET,google_ip,Google'],
-  },
-  {
-    name: 'AI',
-    baseOption: selectBaseOption,
-    defaultSelected: '美国',
-    providers: {
-      ai: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
-        path: './ruleset/ai.mrs',
-        'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}OpenAI.svg`,
-    rules: [
-      'RULE-SET,ai,AI',
-      'DOMAIN,cdn.usefathom.com,AI',
-      'DOMAIN-SUFFIX,intercom.io,AI',
-      'DOMAIN-SUFFIX,intercomcdn.com,AI',
-    ],
   },
   {
     name: 'Microsoft',
@@ -758,27 +790,6 @@ const serviceConfigs = [
     rules: ['RULE-SET,reddit,Reddit'],
   },
   {
-    name: 'Meta',
-    baseOption: selectBaseOption,
-    providers: {
-      meta: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
-        path: './ruleset/meta.mrs',
-        'path-in-bundle': 'geo/geosite/meta.mrs',
-      },
-      facebook_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
-        path: './ruleset/facebook_ip.mrs',
-        'path-in-bundle': 'geo/geoip/facebook.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Meta.svg`,
-    rules: ['RULE-SET,meta,Meta'],
-    ipRules: ['RULE-SET,facebook_ip,Meta'],
-  },
-  {
     name: 'Line',
     baseOption: selectBaseOption,
     providers: {
@@ -898,6 +909,21 @@ const serviceConfigs = [
     rules: ['RULE-SET,category-ads,AdBlock'],
   },
   ...regionServiceConfigs,
+  {
+    name: 'AI',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      ai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
+        path: './ruleset/ai.mrs',
+        'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}OpenAI.svg`,
+    rules: ['RULE-SET,ai,AI'],
+  },
 ];
 
 /**
