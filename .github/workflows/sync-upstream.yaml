@@ -88,7 +88,7 @@ jobs:
                 # 避免上游移除/改写这些保护条件。其他上游测试文件仍正常合并。
                 git checkout --ours -- "$file"
                 ;;
-              Config/mihomoConfig.yaml|Config/mihomoConfigLite.yaml|Config/concordConfig.yaml|Script/Script.js|Script/mihomoScript.js|Script/concordScript.js)
+              Config/mihomoConfig.yaml|Config/mihomoConfigLite.yaml|Config/concordConfig.yaml|Script/Script.js|Script/mihomoScriptLite.js|Script/mihomoScript.js|Script/concordScript.js)
                 # 核心文件先采用上游最新结构，再统一重放 NetWeave 的最小语义 patch。
                 git checkout --theirs -- "$file"
                 ;;
@@ -114,6 +114,12 @@ jobs:
 
       - name: Preserve downstream customizations
         run: |
+          # 上游使用新文件名；保留 NetWeave 用户现有 Script.js 订阅链接。
+          # 先用上游内容更新旧路径，供已有的下游补丁处理。
+          if [ -f Script/mihomoScriptLite.js ]; then
+            cp Script/mihomoScriptLite.js Script/Script.js
+            git add -N -- Script/Script.js
+          fi
           python3 .github/scripts/preserve_upstream_compat.py
           python3 .github/scripts/preserve_downstream.py
           python3 .github/scripts/preserve_service_groups.py
@@ -123,6 +129,9 @@ jobs:
           python3 .github/scripts/preserve_service_nodes.py
           prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js
           prettier --write Test/suites/integration.js
+          if [ -f Script/mihomoScriptLite.js ]; then
+            cp Script/Script.js Script/mihomoScriptLite.js
+          fi
 
       - name: Verify downstream patches are idempotent
         shell: bash
@@ -137,6 +146,10 @@ jobs:
             Script/concordScript.js
           )
 
+          if [ -f Script/mihomoScriptLite.js ]; then
+            files+=(Script/mihomoScriptLite.js)
+          fi
+
           git diff -- "${files[@]}" > /tmp/netweave-before.diff
           python3 .github/scripts/preserve_upstream_compat.py
           python3 .github/scripts/preserve_downstream.py
@@ -146,6 +159,9 @@ jobs:
           python3 .github/scripts/preserve_airport_dns.py
           python3 .github/scripts/preserve_service_nodes.py
           prettier --write "${files[@]}"
+          if [ -f Script/mihomoScriptLite.js ]; then
+            cp Script/Script.js Script/mihomoScriptLite.js
+          fi
           git diff -- "${files[@]}" > /tmp/netweave-after.diff
 
           if ! cmp -s /tmp/netweave-before.diff /tmp/netweave-after.diff; then
@@ -158,6 +174,10 @@ jobs:
         run: |
           git diff --check
           node --check Script/Script.js
+          if [ -f Script/mihomoScriptLite.js ]; then
+            cmp Script/Script.js Script/mihomoScriptLite.js
+            node --check Script/mihomoScriptLite.js
+          fi
           node --check Script/mihomoScript.js
           node --check Script/concordScript.js
 
@@ -170,6 +190,9 @@ jobs:
       - name: Commit protected downstream changes
         run: |
           git add Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Test/suites/integration.js
+          if [ -f Script/mihomoScriptLite.js ]; then
+            git add -- Script/mihomoScriptLite.js
+          fi
           if git diff --cached --quiet; then
             echo "Downstream customizations already intact"
           else
