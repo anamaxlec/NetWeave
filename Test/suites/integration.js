@@ -532,6 +532,9 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
   // 各分流组的域名规则集 → nameserver-policy 键名与对应分流策略组
   const splitGroupDomainProviders = [
     ['youtube', 'YouTube'],
+    ['google_gemini', 'Gemini'],
+    ['openai', 'OpenAI'],
+    ['anthropic', 'Anthropic'],
     ['google', 'Google'],
     ['ai', 'AI'],
     ['github', 'GitHub'],
@@ -585,6 +588,24 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       );
     }
 
+    if (netweaveVariant) {
+      h.assertDeep(policy['rule-set:cn'], chinaDohDNS, '保留国内 DoH 策略');
+      h.assertDeep(policy['rule-set:geolocation-cn'], chinaDohDNS, '保留国内域名兜底 DoH 策略');
+      h.assert(keys.indexOf('rule-set:geolocation-cn') > cnIndex, '国内域名兜底应位于 cn 后');
+      for (const [specific, fallback] of [
+        ['google_gemini', 'google'],
+        ['openai', 'ai'],
+        ['anthropic', 'ai'],
+        ['meta', 'ai'],
+      ]) {
+        if (`rule-set:${specific}` in policy && `rule-set:${fallback}` in policy) {
+          h.assert(
+            keys.indexOf(`rule-set:${specific}`) < keys.indexOf(`rule-set:${fallback}`),
+            `${specific} 应优先于 ${fallback}`,
+          );
+        }
+      }
+    }
     h.assert('rule-set:google' in policy, '应写入 Google 域名规则集策略');
     h.assert(!('rule-set:google_ip' in policy), 'IP 规则集不应写入 nameserver-policy');
     h.assert(!('rule-set:category-ads' in policy), '拒绝类分流组（AdBlock）不应写入 nameserver-policy');
@@ -595,13 +616,25 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       const policy = out.dns['nameserver-policy'];
       h.assert(!('rule-set:google' in policy), '关闭 Google 分流组后不应写入对应规则集策略');
       h.assert(!('google' in out['rule-providers']), '关闭 Google 分流组后不应生成对应规则集');
-      h.assertDeep(policy['rule-set:cn'], ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT'], 'cn 策略应保持不变');
+      h.assertDeep(
+        policy['rule-set:cn'],
+        netweaveVariant ? chinaDohDNS : ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT'],
+        'cn 策略应保持不变',
+      );
+      if (netweaveVariant) h.assertDeep(policy['rule-set:geolocation-cn'], chinaDohDNS, '保留国内域名兜底策略');
     }),
   );
   h.test('极简国内外分流模式不写入分流组 DNS 策略', () =>
     withOptions(api, { 极简国内外分流模式: true }, () => {
       const out = api.main(fx.typicalSubscription());
-      h.assertDeep(Object.keys(out.dns['nameserver-policy']), ['*', 'rule-set:private', 'rule-set:cn']);
+      const policy = out.dns['nameserver-policy'];
+      const expectedKeys = ['*', 'rule-set:private', 'rule-set:cn'];
+      if (netweaveVariant) {
+        expectedKeys.push('rule-set:geolocation-cn');
+        h.assertDeep(policy['rule-set:cn'], chinaDohDNS);
+        h.assertDeep(policy['rule-set:geolocation-cn'], chinaDohDNS);
+      }
+      h.assertDeep(Object.keys(policy), expectedKeys);
     }),
   );
 

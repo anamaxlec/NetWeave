@@ -336,12 +336,6 @@ const baseRuleProviders = {
     path: './ruleset/cn.mrs',
     'path-in-bundle': 'geo/geosite/cn.mrs',
   },
-  douyin: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/douyin.mrs`,
-    path: './ruleset/douyin.mrs',
-    'path-in-bundle': 'geo/geosite/douyin.mrs',
-  },
 };
 
 // 策略组公共配置
@@ -1394,6 +1388,29 @@ const foreignDns = ['1.1.1.1#默认代理', 'https://dns.google/dns-query#默认
 const defaultDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
 const proxyServerDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
 
+/**
+ * 构建分流组域名规则集的 DNS 策略：将 foreignDns 的代理后缀替换为对应分流组，
+ * 以 rule-set:<规则集名> 为键写入 nameserver-policy；仅包含已启用的分流组，
+ * 极简国内外分流模式、包含直连节点的分流组与拒绝类分流组（如 AdBlock）不写入
+ */
+function buildRuleSetDnsPolicy() {
+  if (ruleOptionsEnable.极简国内外分流模式) return {};
+
+  const foreignDnsWithoutSuffix = foreignDns.map((dns) => stripDnsSuffix(dns));
+  const ruleSetDnsPolicy = {};
+
+  for (const svc of serviceConfigs) {
+    if (svc.reject || svc.direct || !ruleOptionsEnable[svc.name] || !svc.providers) continue;
+
+    const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${svc.name}`);
+    for (const [providerName, provider] of Object.entries(svc.providers)) {
+      if (provider.behavior === 'domain') ruleSetDnsPolicy[`rule-set:${providerName}`] = groupDns;
+    }
+  }
+
+  return ruleSetDnsPolicy;
+}
+
 const chinaDohDNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
 
 /**
@@ -2106,7 +2123,7 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
     'nameserver-policy': {
       '*': 'system',
       'rule-set:private': 'system',
-      'rule-set:douyin': ['180.184.1.1#DIRECT', '180.184.2.2#DIRECT'],
+      ...buildRuleSetDnsPolicy(),
       'rule-set:cn': chinaDohDNS,
       'rule-set:geolocation-cn': chinaDohDNS,
     },
