@@ -1998,6 +1998,37 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
   return { dns, hosts, proxies: mappedProxies };
 }
 
+/**
+ * 保留与新增智能选择组同名的节点，避免 Concord 拒绝配置，并同步节点引用。
+ *
+ * @param {object[]} filteredProxies 订阅节点
+ * @param {object[]} customProxies 自定义节点
+ * @param {string[]} customProxyNames 自定义节点名称列表（亦为自建组成员）
+ */
+function reserveSmartGroupName(filteredProxies, customProxies, customProxyNames) {
+  if (!ruleOptionsEnable.智能选择) return;
+  const reservedName = '智能选择';
+  const usedNames = new Set([...filteredProxies, ...customProxies, ...directProxies].map((proxy) => proxy.name));
+  if (!usedNames.has(reservedName)) return;
+
+  let replacement = `节点-${reservedName}`;
+  while (usedNames.has(replacement)) replacement = `节点-${replacement}`;
+  for (const proxies of [filteredProxies, customProxies]) {
+    for (let index = 0; index < proxies.length; index++) {
+      const proxy = proxies[index];
+      if (proxy.name === reservedName || proxy['dialer-proxy'] === reservedName) {
+        proxies[index] = {
+          ...proxy,
+          ...(proxy.name === reservedName && { name: replacement }),
+          ...(proxy['dialer-proxy'] === reservedName && { 'dialer-proxy': replacement }),
+        };
+      }
+    }
+  }
+  const customIndex = customProxyNames.indexOf(reservedName);
+  if (customIndex !== -1) customProxyNames[customIndex] = replacement;
+}
+
 // --- 主入口 ---
 
 /**
@@ -2011,6 +2042,7 @@ function main(config) {
   const filteredProxies = filterAndNormalizeProxies(config);
 
   const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
+  reserveSmartGroupName(filteredProxies, customProxies, customProxyNames);
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []

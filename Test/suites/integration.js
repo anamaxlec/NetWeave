@@ -1030,6 +1030,63 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assert(!out.dns['fake-ip-filter'].includes('custom1.example.com'), '自定义节点域名不应进入 fake-ip-filter');
   });
 
+  if (script.meta.smart) {
+    h.test('智能选择基础组与自定义节点重名时保留节点且同步成员/引用', () => {
+      const customApi = loadScript(scriptFile, (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [
+            { name: '智能选择', type: 'socks5', server: 'custom-smart.example.com', port: 1080 },
+            { name: '引用节点', type: 'socks5', server: 'relay-smart.example.com', port: 1080, 'dialer-proxy': '智能选择' },
+          ];`,
+        ),
+      );
+      for (const minimal of [false, true]) {
+        withOptions(customApi, { 极简国内外分流模式: minimal, 智能选择: true }, () => {
+          const out = customApi.main(fx.minimalSubscription());
+          const smart = groupByName(out['proxy-groups'], '智能选择');
+          const proxy = out.proxies.find((p) => p.server === 'custom-smart.example.com');
+          h.assertEqual(proxy.name, '节点-智能选择');
+          h.assertEqual(out.proxies.find((p) => p.server === 'relay-smart.example.com')['dialer-proxy'], proxy.name);
+          h.assert(smart.proxies.includes(proxy.name));
+          h.assert(!smart.proxies.includes(smart.name));
+          h.assert(groupByName(out['proxy-groups'], '自建节点').proxies.includes(proxy.name));
+          h.assert(!out.proxies.some((p) => p.name === smart.name));
+        });
+      }
+      withOptions(customApi, { 智能选择: false }, () => {
+        const out = customApi.main(fx.minimalSubscription());
+        h.assert(!groupByName(out['proxy-groups'], '智能选择'));
+        h.assertEqual(out.proxies.find((p) => p.server === 'custom-smart.example.com').name, '智能选择');
+      });
+    });
+    h.test('智能选择基础组与订阅节点重名时避开已占用的改名并修复 dialer-proxy', () => {
+      for (const minimal of [false, true]) {
+        withOptions(api, { 极简国内外分流模式: minimal, 智能选择: true, 过滤非地区节点: false }, () => {
+          const cfg = fx.minimalSubscription();
+          const original = cfg.proxies[0];
+          cfg.proxies.push(
+            { ...original, name: '智能选择', server: 'subscription-smart.example.com' },
+            { ...original, name: '节点-智能选择', server: 'existing-smart.example.com' },
+            { ...original, name: '引用节点', server: 'reference-smart.example.com', 'dialer-proxy': '智能选择' },
+          );
+          const out = api.main(cfg);
+          const smart = groupByName(out['proxy-groups'], '智能选择');
+          const proxy = out.proxies.find((p) => p.server === 'subscription-smart.example.com');
+          h.assertEqual(proxy.name, '节点-节点-智能选择');
+          h.assertEqual(out.proxies.find((p) => p.server === 'existing-smart.example.com').name, '节点-智能选择');
+          h.assertEqual(
+            out.proxies.find((p) => p.server === 'reference-smart.example.com')['dialer-proxy'],
+            proxy.name,
+          );
+          h.assert(smart.proxies.includes(proxy.name));
+          h.assert(!smart.proxies.includes(smart.name));
+          h.assert(!out.proxies.some((p) => p.name === smart.name));
+        });
+      }
+    });
+  }
+
   // ---------------- 异常场景 ----------------
   h.section('集成测试 · 异常场景');
   h.test('无有效节点（空列表 / 全部可过滤）→ 抛错', () => {
