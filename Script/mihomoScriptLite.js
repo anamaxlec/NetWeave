@@ -1,10 +1,8 @@
 /**
- * NetWeave - mihomo配置覆写脚本（精简版）
- * 维护：anamaxlec
- * 原作者：AIsouler
- * 项目仓库：https://github.com/anamaxlec/NetWeave
- * 脚本链接：https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Script/Script.js
- * 上游项目：https://github.com/AIsouler/MyClash
+ * mihomo配置覆写脚本（精简版）
+ * 作者：AIsouler
+ * 源仓库：https://github.com/AIsouler/MyClash
+ * 脚本链接：https://raw.githubusercontent.com/AIsouler/MyClash/main/Script/mihomoScriptLite.js
  * 友情推荐，非常好用、省电且内存占用低的代理软件：https://github.com/appshubcc/Bettbox
  */
 
@@ -24,11 +22,9 @@ const ruleOptionsEnable = {
   自动选择: true, // 是否启用自动选择策略组
 
   // 以下为分流策略配置
-  BT: true, // BT / DHT 下载流量（默认直连）
   Google: true, // Google服务
   AI: true, // 国外AI服务
   Telegram: true, // Telegram通讯软件
-  Nintendo: true, // 任天堂游戏平台
   Steam: true, // Steam游戏平台
   AdBlock: true, // 广告拦截
 
@@ -40,7 +36,6 @@ const ruleOptionsEnable = {
   台湾: true, // 台湾地区策略组
 
   // 以下为非分流策略配置
-  优先机场DNS: false, // 优先使用订阅原始 DNS 解析代理节点
   极简国内外分流模式: false, // 是否启用极简国内外分流模式
   生成地区自动选择组: true, // 是否生成地区自动选择策略组
   隐藏地区手动选择组: false, // 是否隐藏地区手动选择策略组
@@ -50,7 +45,7 @@ const ruleOptionsEnable = {
   过滤低倍率节点: false, // 是否过滤低倍率节点
   过滤高倍率节点: false, // 是否过滤高倍率节点
   过滤非地区节点: true, // 是否过滤非地区节点
-  屏蔽代理QUIC流量: true, // 是否屏蔽非国内目标的 QUIC 流量
+  屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
   链式代理: false, // 是否启用链式代理（自定义节点作为落地节点，经“链式中转”策略组中转）
@@ -63,6 +58,7 @@ const prefixRules = [
   'RULE-SET,private_ip,DIRECT,no-resolve',
 
   // 国内直连
+  'RULE-SET,geolocation-cn,直连',
   'RULE-SET,games_cn,直连', // 已包含 steam 下载域名
   'RULE-SET,games_download_cn,直连',
   'RULE-SET,synology,直连',
@@ -103,26 +99,7 @@ const excludeFilter =
 
 // 屏蔽代理QUIC流量
 const blockForeignQuicRules = [
-  'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,geolocation-cn),(RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
-];
-
-// FCM real-IP 显式兜底；googlefcm rule-set 负责动态覆盖。
-const fcmRealIpFallback = [
-  'mtalk.google.com',
-  'mtalk4.google.com',
-  'mtalk-dev.google.com',
-  'mtalk-staging.google.com',
-  'alt1-mtalk.google.com',
-  'alt2-mtalk.google.com',
-  'alt3-mtalk.google.com',
-  'alt4-mtalk.google.com',
-  'alt5-mtalk.google.com',
-  'alt6-mtalk.google.com',
-  'alt7-mtalk.google.com',
-  'alt8-mtalk.google.com',
-  'android.apis.google.com',
-  'device-provisioning.googleapis.com',
-  'firebaseinstallations.googleapis.com',
+  'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
 ];
 
 // 直连节点
@@ -308,13 +285,6 @@ const baseRuleProviders = {
 
   // --- 代理规则集 ---
 
-  googlefcm: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/googlefcm.mrs`,
-    path: './ruleset/googlefcm.mrs',
-    'path-in-bundle': 'geo/geosite/googlefcm.mrs',
-  },
-
   'geolocation-!cn': {
     ...domainRuleProviderBase,
     url: `${ruleSetBaseUrl}geosite/geolocation-!cn.mrs`,
@@ -347,7 +317,7 @@ const baseRuleProviders = {
 // 策略组公共配置
 const groupBaseOption = {
   timeout: 5000,
-  url: 'https://www.apple.com/library/test/success.html',
+  url: 'https://captive.apple.com',
   'max-failed-times': 3,
   'empty-fallback': 'REJECT',
 };
@@ -365,7 +335,7 @@ const urlTestBaseOption = {
   interval: 600,
   lazy: true,
   tolerance: 50,
-  'exclude-type': 'DIRECT',
+  'exclude-type': 'direct',
   icon: `${iconBaseUrl}Auto.svg`,
   hidden: true,
 };
@@ -396,29 +366,6 @@ const regionServiceConfigs = regionDefinitions.map((region) => ({
 // 定义分流策略组配置
 const serviceConfigs = [
   ...baseGroups,
-  {
-    name: 'BT',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    rules: [
-      'DOMAIN,dht.transmissionbt.com,BT',
-      'DOMAIN,router.bittorrent.com,BT',
-      'DOMAIN,router.utorrent.com,BT',
-      'DOMAIN,dht.libtorrent.org,BT',
-      'PROCESS-NAME,Transmission,BT',
-      'PROCESS-NAME,transmission-daemon,BT',
-      'PROCESS-NAME,transmission-qt,BT',
-      'PROCESS-NAME,transmission-qt.exe,BT',
-      'PROCESS-NAME,qbittorrent,BT',
-      'PROCESS-NAME,qBittorrent,BT',
-      'PROCESS-NAME,qbittorrent.exe,BT',
-      'PROCESS-NAME,qbittorrent-nox,BT',
-      'PROCESS-NAME,BitTorrent.exe,BT',
-      'PROCESS-NAME,org.proninyaroslav.libretorrent,BT',
-      'PROCESS-NAME,com.delphicoder.flud,BT',
-    ],
-  },
   {
     name: 'Google',
     baseOption: selectBaseOption,
@@ -482,20 +429,6 @@ const serviceConfigs = [
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
   },
   {
-    name: 'Nintendo',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      nintendo: {
-        ...domainRuleProviderBase,
-        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',
-        path: './ruleset/nintendo.mrs',
-      },
-    },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',
-    rules: ['RULE-SET,nintendo,Nintendo'],
-  },
-  {
     name: 'Steam',
     baseOption: selectBaseOption,
     direct: true,
@@ -542,14 +475,6 @@ const serviceConfigs = [
  */
 Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);
 
-// NetWeave：按分流组独立展开节点；Bettbox 在执行脚本后读取这些布尔开关。
-const serviceNodeOptionName = (name) => `${name}添加所有节点`;
-for (const svc of serviceConfigs) {
-  if (!svc.includeAll && !svc.reject) {
-    ruleOptionsEnable[serviceNodeOptionName(svc.name)] = false;
-  }
-}
-
 // ---节点过滤、重命名及验证---
 
 /**
@@ -564,6 +489,8 @@ const invisibleCharsRegex = /[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-
 
 /**
  * 取节点名「可用于匹配」的形式：剥离零宽/不可见字符
+ *
+ * @param {string} name 节点原始名称（非字符串原样返回）
  */
 function toMatchableName(name) {
   return typeof name === 'string' ? name.replace(invisibleCharsRegex, '') : name;
@@ -573,6 +500,12 @@ function toMatchableName(name) {
  * 节点匹配缓存，避免重复执行正则
  */
 const nodeGroupMatchCache = new Map();
+
+/**
+ * 获取节点名命中的节点组定义列表（带缓存）
+ *
+ * @param {string} proxyName 节点名称
+ */
 function getMatchedNodeGroups(proxyName) {
   if (nodeGroupMatchCache.has(proxyName)) {
     return nodeGroupMatchCache.get(proxyName);
@@ -585,10 +518,14 @@ function getMatchedNodeGroups(proxyName) {
   return matchedNodeGroups;
 }
 
+// 国旗 emoji（两个区域指示符）
+const flagRegex = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
+
 /**
  * 标准化节点名称：补全地区国旗、折叠多余空格，并预缓存匹配结果
+ *
+ * @param {object} proxy 代理节点配置对象（需含 name 字段）
  */
-const flagRegex = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
 function normalizeProxyName(proxy) {
   const originalName = proxy.name;
 
@@ -611,6 +548,10 @@ function normalizeProxyName(proxy) {
 
 /**
  * 修复 dialer-proxy 引用：目标被重命名则更新，被移除或不存在则删除引用
+ *
+ * @param {object} proxy 代理节点配置对象
+ * @param {Map<string, string>} renameMap 旧名称到标准化后新名称的映射
+ * @param {Set<string>} normalizedProxyNames 标准化后仍保留的节点名称集合
  */
 function fixDialerProxy(proxy, renameMap, normalizedProxyNames) {
   const target = proxy['dialer-proxy'];
@@ -644,6 +585,8 @@ function getIpVersionPreference() {
 
 /**
  * 过滤并标准化节点：剔除内置/信息节点、按配置过滤、去重、修复 dialer-proxy 引用，空列表时抛错
+ *
+ * @param {object} config 机场订阅原始配置（读取 proxies 列表）
  */
 function filterAndNormalizeProxies(config) {
   nodeGroupMatchCache.clear();
@@ -656,7 +599,7 @@ function filterAndNormalizeProxies(config) {
 
   const filteredRawProxies = originalProxies.filter((proxy) => {
     const type = String(proxy.type ?? '').toLowerCase();
-    if (type === 'direct' || type === 'reject' || type === 'rematch') return false;
+    if (type === 'direct' || type === 'reject' || type === 'rematch' || type === 'dns') return false;
 
     const matchableName = toMatchableName(proxy.name);
     const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
@@ -712,6 +655,10 @@ function filterAndNormalizeProxies(config) {
 
 /**
  * 构建节点策略组（地区/倍率/家宽/其他），可附带自动选择组
+ *
+ * @param {string} name 策略组名称
+ * @param {string} icon 策略组图标 URL
+ * @param {string[]} proxies 组内代理节点名称列表
  */
 function createNodeGroup(name, icon, proxies) {
   const generateAutoSelectEnabled = ruleOptionsEnable.生成地区自动选择组;
@@ -747,6 +694,9 @@ function createNodeGroup(name, icon, proxies) {
 
 /**
  * 将节点按地区/倍率/家宽归类，构建地区、倍率、家宽策略组与“其他节点”组
+ *
+ * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
+ * @param {object[]} customProxies 标准化后的自定义节点列表
  */
 function buildNodeGroups(filteredProxies, customProxies) {
   const generateRateGroupEnabled = ruleOptionsEnable.生成高低倍率组;
@@ -798,6 +748,9 @@ function buildNodeGroups(filteredProxies, customProxies) {
  * 处理自定义节点：标准化名称、与订阅节点重名时添加“自建-”前缀、内部去重，
  * 并构建“自建节点”策略组。
  * 自定义节点不参与订阅节点过滤，也不参与 hosts 改写及 DNS 域名处理。
+ *
+ * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表（用于重名判断）
+ * @param {object[]} [customProxyList=customProxyConfigs] 自定义节点配置列表，默认取脚本顶部的静态配置
  */
 function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {
   const chainEnabled = ruleOptionsEnable.链式代理;
@@ -848,6 +801,10 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
 
 /**
  * 构建基础/分流策略组/部分节点组、GLOBAL 组与规则集，并汇总分流规则
+ *
+ * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
+ * @param {object[]} generatedNodeGroups 已生成的地区/倍率/家宽等节点策略组列表
+ * @param {object} customInfo 自定义节点汇总信息（customProxyNames、customNodeGroup）
  */
 function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo) {
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
@@ -943,7 +900,6 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     functionalIpRules.push(...(svc.ipRules || []));
     Object.assign(finalRuleProviders, svc.providers || {});
 
-    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];
     const functionalGroupProxies = svc.includeAll
       ? [...allProxyNames]
       : svc.reject
@@ -953,7 +909,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
             ...customNodeGroupNames,
             ...baseGroupNames,
             ...selectNodeGroupNames,
-            ...(addAllNodes ? allProxyNames : []),
+            ...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),
             ...(svc.direct ? ['直连'] : []),
           ];
 
@@ -1359,13 +1315,13 @@ const commonDnsKeywords = [
 // 国内外 DNS 定义
 const chinaDns = ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT'];
 const foreignDns = ['1.1.1.1#默认代理', 'https://dns.google/dns-query#默认代理'];
-const defaultDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
-const proxyServerDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
-
-const chinaDohDNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
+const defaultDns = ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
+const proxyServerDns = ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://doh.pub/dns-query#DIRECT'];
 
 /**
  * hosts 匹配优先级：精确 > +. > . > *（同级按出现顺序）
+ *
+ * @param {string} pattern hosts 域名匹配模式
  */
 function hostSpecificity(pattern) {
   if (pattern.startsWith('+.')) return 2;
@@ -1376,6 +1332,9 @@ function hostSpecificity(pattern) {
 
 /**
  * 判断域名规则（精确/通配）是否匹配节点域名集合，忽略大小写
+ *
+ * @param {string} pattern 域名规则（精确、+. 后缀、. 后缀或 * 通配）
+ * @param {string|Set<string>} domains 节点域名集合（单个域名或集合）
  */
 function matchDomainPattern(pattern, domains) {
   pattern = pattern.toLowerCase();
@@ -1416,6 +1375,8 @@ function matchDomainPattern(pattern, domains) {
  * 预编译节点域名集合，返回「规则模式 → 是否命中」的匹配函数。
  * 精确 / `+.` / `.` 三类模式查预建集合；通配模式按「段数 + 通配位之后的固定后缀」分组后逐段比对，
  * 避免每个模式都遍历一遍整个域名集合（节点多时由 O(模式 × 域名) 降为近似 O(模式)）
+ *
+ * @param {Iterable<string>} domains 节点域名集合
  */
 function createDomainMatcher(domains) {
   const exact = new Set();
@@ -1472,6 +1433,8 @@ function createDomainMatcher(domains) {
  * 精确 / `+.` / `.` 三类按模式建索引，通配模式保底逐个比对；
  * 同类型命中时取 hosts 中靠前者，与「按优先级排序后线性查找」的结果保持一致。
  * 入参需已按 hostSpecificity 降序排列（同一键只保留最先出现的一条）
+ *
+ * @param {Array<[string, string|string[]]>} hostEntries 按 hostSpecificity 降序排列的 hosts 条目列表
  */
 function createHostFinder(hostEntries) {
   const exact = new Map();
@@ -1518,6 +1481,9 @@ function createHostFinder(hostEntries) {
  * 根据订阅 hosts 映射改写节点 server，改写后无需再复制 hosts 进新配置。
  * 支持链式映射（如 a: b、b: c 时节点 a 改写为 c）；
  * 回环映射（a: b、b: a）由内核校验拒绝，此处仅以已访问集合防御性终止
+ *
+ * @param {object[]} proxies 代理节点列表
+ * @param {object} hosts 订阅配置中的 hosts 映射
  */
 function applyHostsToProxies(proxies, hosts) {
   if (!hosts || typeof hosts !== 'object') return proxies;
@@ -1569,6 +1535,8 @@ function applyHostsToProxies(proxies, hosts) {
  * 剥离 DNS 地址的 # 策略组后缀；
  * 参数包含 direct 或 直连 时，强制改为 #DIRECT；
  * 前缀为空（如仅写了 #DIRECT）时返回空串，避免无效条目被当成私有 DNS 保留
+ *
+ * @param {string} dns 带 #策略组 后缀的 DNS 地址
  */
 function stripDnsSuffix(dns) {
   const str = String(dns);
@@ -1591,6 +1559,8 @@ function stripDnsSuffix(dns) {
 /**
  * 判断节点 server 是否为 IP 地址（IPv4 / IPv6），用于从节点域名集合中排除 IP 类型的 server。
  * 严格校验：IPv4 每段 0-255 且不允许前导零；IPv6 支持压缩写法、方括号、zone id 与内嵌 IPv4。
+ *
+ * @param {string} server 节点 server 值（IP 或域名）
  */
 function isIpAddress(server) {
   if (typeof server !== 'string') return false;
@@ -1651,6 +1621,8 @@ function isIpAddress(server) {
 
 /**
  * 简化节点域名策略：将相同 DNS 的节点域名按后缀归类，至少三段的域名可合并为 . 后缀形式
+ *
+ * @param {Object<string, string|string[]>} policy 域名到 DNS（单个或列表）的策略映射
  */
 function simplifyDomainPolicy(policy) {
   const groups = new Map();
@@ -1700,6 +1672,8 @@ function simplifyDomainPolicy(policy) {
 /**
  * IPv6 地址归一化：展开压缩写法、统一小写，便于等价比较（如 2A09:: 与 2a09:0:0:0:0:0:0:0）；
  * 非 IPv6 或非法写法原样返回
+ *
+ * @param {string} ip IPv6 地址字符串
  */
 function canonicalIp(ip) {
   if (typeof ip !== 'string' || !ip.includes(':')) return ip;
@@ -1738,6 +1712,8 @@ function canonicalIp(ip) {
 
 /**
  * 统一列表字段写法：数组原样、单值包成数组、空值忽略，并剔除空白项
+ *
+ * @param {string|string[]|null|undefined} raw 原始字段值（数组、单值或空值）
  */
 function toNonEmptyList(raw) {
   return (Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw]).filter(
@@ -1748,6 +1724,8 @@ function toNonEmptyList(raw) {
 /**
  * 解析 DNS 地址的 host 与端口，兼容 scheme / userinfo / 方括号 IPv6 / 端口 / 路径 / 查询，
  * 并忽略 #策略组后缀；未写端口时统一按 53 处理
+ *
+ * @param {string} dns DNS 地址（可带 scheme、端口、路径与 #策略组 后缀）
  */
 function parseDnsAddress(dns) {
   const value = String(dns ?? '')
@@ -1776,6 +1754,8 @@ function parseDnsAddress(dns) {
 
 /**
  * 解析 listen 值（如 127.0.0.1:7874、[::1]:7874），返回归一化后的 { host, port }
+ *
+ * @param {string} listenValue 配置中的 listen 值（如 127.0.0.1:7874、[::1]:7874）
  */
 function parseListenValue(listenValue) {
   if (typeof listenValue !== 'string') return { host: '', port: '' };
@@ -1790,15 +1770,38 @@ function parseListenValue(listenValue) {
 }
 
 /**
- * 回环地址：127.0.0.0/8、::1、::ffff:127.0.0.1、localhost
+ * 回环地址：localhost、127.0.0.0/8、::1、IPv4 映射回环（::ffff:127.0.0.0/104）
+ * 与 mihomo 判定对齐（netip.ParseAddr + Unmap + IsLoopback）：
+ * - listen 的 preResolve 只精确特判 "localhost"，其余 host 必须是合法 IP；
+ * 带点分 IPv4 尾部时先转成两组十六进制，使展开 / 混合压缩写法都能归一到 ::ffff:7fxx:yyyy。
+ *
+ * @param {string} host 主机名或 IP 地址（可带 zone id）
  */
 function isLoopbackHost(host) {
-  return (
-    host === 'localhost' ||
-    host === '::1' ||
-    host === '::ffff:127.0.0.1' ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
-  );
+  if (host === 'localhost') return true;
+
+  const isLoopbackIpv4 = (address) => address.startsWith('127.') && isIpAddress(address);
+  if (isLoopbackIpv4(host)) return true;
+  if (!host.includes(':')) return false;
+
+  const zoneIndex = host.indexOf('%');
+  if (zoneIndex !== -1) {
+    if (zoneIndex === host.length - 1) return false;
+    host = host.slice(0, zoneIndex);
+  }
+
+  const lastColon = host.lastIndexOf(':');
+  const tail = host.slice(lastColon + 1);
+  let normalized = host;
+  if (tail.includes('.')) {
+    if (!isLoopbackIpv4(tail)) return false;
+    const octets = tail.split('.').map(Number);
+    const hexTail = `${((octets[0] << 8) | octets[1]).toString(16)}:${((octets[2] << 8) | octets[3]).toString(16)}`;
+    normalized = `${host.slice(0, lastColon + 1)}${hexTail}`;
+  }
+
+  normalized = canonicalIp(normalized);
+  return normalized === '::1' || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(normalized);
 }
 
 /**
@@ -1806,6 +1809,9 @@ function isLoopbackHost(host) {
  * 1. listen 必须写成 host:port，未写端口时一律不判定为本地监听；
  * 2. DNS 端口需与 listen 端口一致（DNS 未写端口时按 53）；
  * 3. host 与 listen 的 host 相同；或 DNS 为回环地址且 listen 为通配（0.0.0.0 / ::）或回环地址。
+ *
+ * @param {{ host: string, port: string }} target parseDnsAddress 解析出的 DNS 目标
+ * @param {{ host: string, port: string }} listen parseListenValue 解析出的本地监听地址
  */
 function isLocalListenTarget(target, listen) {
   if (!listen || listen.port.length === 0) return false;
@@ -1821,6 +1827,9 @@ function isLocalListenTarget(target, listen) {
 
 /**
  * 判断 policy 条目的 DNS 配置是否「有且仅有一条且指向本地 listen 监听」，用于 hosts 改写判定
+ *
+ * @param {string|string[]|null|undefined} dnsValue policy 条目的 DNS 配置（单个或列表）
+ * @param {{ host: string, port: string }} listen parseListenValue 解析出的本地监听地址
  */
 function isSingleLocalListenDns(dnsValue, listen) {
   const dnsList = toNonEmptyList(dnsValue);
@@ -1830,46 +1839,26 @@ function isSingleLocalListenDns(dnsValue, listen) {
 }
 
 /**
- * 机场 DNS 兼容：只为订阅节点的域名保留机场原始解析器。
- * proxy-server-nameserver-policy 允许按节点域名指定入口；不覆盖普通网站 DNS。
- * DNS 连接参数（#DIRECT / #RULES / #ecs 等）保留原样。
+ * 判断 DNS 是否应被过滤：system、本地回环地址、指向本地监听、常见公共 DNS
+ * listen 为 parseListenValue 的解析结果
+ *
+ * @param {string} dns 待判断的 DNS 地址
+ * @param {{ host: string, port: string }} listen parseListenValue 解析出的本地监听地址
  */
-function buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewriteByHosts) {
-  const policy = {};
-  const matchProxyDomain = createDomainMatcher(proxyDomains);
-  const originalPolicy = {
-    ...originalDnsConfig['nameserver-policy'],
-    ...originalDnsConfig['proxy-server-nameserver-policy'],
-  };
+function isCommonDns(dns, listen) {
+  const value = String(dns ?? '')
+    .trim()
+    .toLowerCase();
+  if (value.length === 0) return false;
+  if (value === 'system' || value === 'system://') return true;
 
-  for (const [pattern, source] of Object.entries(originalPolicy)) {
-    if (!matchProxyDomain(pattern)) continue;
-    if (typeof source === 'string' && source.trim()) {
-      policy[pattern] = source;
-    } else if (Array.isArray(source)) {
-      const entries = source.filter((dns) => typeof dns === 'string' && dns.trim());
-      if (entries.length) policy[pattern] = entries;
-    }
-  }
+  const target = parseDnsAddress(value);
+  if (isLoopbackHost(target.host) || isLocalListenTarget(target, listen)) return true;
 
-  const dnsList = (source) => {
-    const values = Array.isArray(source) ? source : typeof source === 'string' ? [source] : [];
-    return values.filter((dns) => typeof dns === 'string' && dns.trim());
-  };
-
-  // 如果机场使用指向本地 DNS listen 的占位解析器并已映射 hosts，
-  // 不要再次把该占位地址当成实际的节点 DNS。
-  const proxyDNS = shouldRewriteByHosts ? [] : dnsList(originalDnsConfig['proxy-server-nameserver']);
-  const fallback = proxyDNS.length ? proxyDNS : dnsList(originalDnsConfig.nameserver);
-  const patterns = Object.keys(policy);
-  if (fallback.length) {
-    for (const domain of proxyDomains) {
-      const matchesDomain = createDomainMatcher(new Set([domain]));
-      if (patterns.some((pattern) => matchesDomain(pattern))) continue;
-      policy[domain] = [...fallback];
-    }
-  }
-  return policy;
+  return (
+    target.host.length > 0 &&
+    (commonDnsIps.has(target.host) || commonDnsKeywords.some((keyword) => target.host.includes(keyword)))
+  );
 }
 
 /**
@@ -1879,6 +1868,9 @@ function buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewrit
  * 2. proxy-server-nameserver 有且仅有一个 DNS，且该 DNS 指向本地监听（listen 需写出端口且端口一致；
  *    host 相同，或 DNS 为回环地址且 listen 为通配 0.0.0.0 / :: 或回环地址）
  * 3. 节点域名的 policy 条目有且仅有一条 DNS，且该 DNS 指向本地监听
+ *
+ * @param {object} config 机场订阅原始配置（读取 dns 与 hosts）
+ * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
  */
 function buildDnsAndHostsConfig(config, filteredProxies) {
   const originalDnsConfig = config.dns || {};
@@ -1908,10 +1900,7 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
   const shouldRewriteByHosts =
     proxyServerNameservers.length === 0 || shouldRewriteByProxyNameserver || shouldRewriteByPolicy;
 
-  const mappedProxies =
-    shouldRewriteByHosts || ruleOptionsEnable.优先机场DNS
-      ? applyHostsToProxies(filteredProxies, config.hosts)
-      : filteredProxies;
+  const mappedProxies = shouldRewriteByHosts ? applyHostsToProxies(filteredProxies, config.hosts) : filteredProxies;
 
   const proxyDomains = new Set(
     mappedProxies
@@ -1922,27 +1911,11 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
 
   const matchProxyDomain = createDomainMatcher(proxyDomains);
 
-  const isCommonDns = (dns) => {
-    const value = String(dns ?? '')
-      .trim()
-      .toLowerCase();
-    if (value.length === 0) return false;
-    if (value === 'system' || value === 'system://') return true;
-
-    const target = parseDnsAddress(value);
-    if (isLocalListenTarget(target, listen)) return true;
-
-    return (
-      target.host.length > 0 &&
-      (commonDnsIps.has(target.host) || commonDnsKeywords.some((keyword) => target.host.includes(keyword)))
-    );
-  };
-
   const privateDns = [
     ...new Set(
       [...toNonEmptyList(originalDnsConfig['nameserver']), ...proxyServerNameservers]
         .map(stripDnsSuffix)
-        .filter((dns) => dns.length > 0 && !isCommonDns(dns)),
+        .filter((dns) => dns.length > 0 && !isCommonDns(dns, listen)),
     ),
   ];
 
@@ -1975,10 +1948,6 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
       : nodeDomainPolicies;
 
   const originalFakeIpFilter = toNonEmptyList(originalDnsConfig['fake-ip-filter']);
-  const effectiveProxyServerPolicy = ruleOptionsEnable.优先机场DNS
-    ? buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewriteByHosts)
-    : proxyServerPolicy;
-
   const proxyFakeIpFilter = originalFakeIpFilter.filter((pattern) => matchProxyDomain(pattern));
 
   const dns = {
@@ -1990,28 +1959,18 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
     'enhanced-mode': 'fake-ip',
     'fake-ip-range': '198.18.0.1/15',
     'fake-ip-range6': '2001:2::1/48',
-    // FCM 使用 googlefcm rule-set 动态覆盖，并保留 Google 官方域名作为显式兜底
-    'fake-ip-filter': [
-      'rule-set:private',
-      'rule-set:fakeip_filter',
-      'rule-set:cn',
-      'rule-set:geolocation-cn',
-      ...(ruleOptionsEnable.极简国内外分流模式 ? [] : ['rule-set:googlefcm']),
-      ...fcmRealIpFallback,
-      ...proxyFakeIpFilter,
-    ],
-    'default-nameserver': chinaDohDNS,
-    'proxy-server-nameserver': chinaDohDNS,
-    ...(Object.keys(effectiveProxyServerPolicy).length > 0 && {
-      'proxy-server-nameserver-policy': effectiveProxyServerPolicy,
+    'fake-ip-filter': ['rule-set:private', 'rule-set:fakeip_filter', 'rule-set:cn', ...proxyFakeIpFilter],
+    'default-nameserver': defaultDns,
+    'proxy-server-nameserver': proxyServerDns,
+    ...(Object.keys(proxyServerPolicy).length > 0 && {
+      'proxy-server-nameserver-policy': proxyServerPolicy,
     }),
     nameserver: foreignDns,
     'nameserver-policy': {
       '*': 'system',
       'rule-set:private': 'system',
       'rule-set:douyin': ['180.184.1.1#DIRECT', '180.184.2.2#DIRECT'],
-      'rule-set:cn': chinaDohDNS,
-      'rule-set:geolocation-cn': chinaDohDNS,
+      'rule-set:cn': chinaDns,
     },
     'direct-nameserver': chinaDns,
     'direct-nameserver-follow-policy': true,
@@ -2038,6 +1997,8 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
 
 /**
  * 主入口：覆写机场订阅配置，生成完整 mihomo 配置
+ *
+ * @param {object} config 机场订阅原始配置
  */
 function main(config) {
   const newConfig = {};
@@ -2072,7 +2033,6 @@ function main(config) {
     ...(ruleOptionsEnable.屏蔽代理QUIC流量 ? blockForeignQuicRules : []),
     ...functionalRules,
     'RULE-SET,geolocation-!cn,默认代理',
-    'RULE-SET,geolocation-cn,直连',
     'RULE-SET,cn_ip,直连',
     'RULE-SET,private_ip,DIRECT',
     ...functionalIpRules,
