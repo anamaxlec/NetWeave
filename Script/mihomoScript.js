@@ -1773,6 +1773,10 @@ function buildRuleSetDnsPolicy() {
 
   for (const svc of serviceConfigs) {
     if (svc.reject || svc.direct || !ruleOptionsEnable[svc.name] || !svc.providers) continue;
+    // NetWeave: FCM / Microsoft 优先于 Google / AI；避免 DNS 被后续广义规则集接管。
+    if ((svc.name === 'Google' && ruleOptionsEnable.FCM) || (svc.name === 'AI' && ruleOptionsEnable.Microsoft)) {
+      continue;
+    }
 
     const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${svc.name}`);
     for (const [providerName, provider] of Object.entries(svc.providers)) {

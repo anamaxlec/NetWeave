@@ -19,11 +19,19 @@ from netweave_patch_helpers import (  # noqa: E402
     QUIC_RULE,
     ensure_fcm_preferred_exit_before_selected,
 )
-from preserve_upstream_compat import CHINA_DOH, patch_js_dns, patch_static_dns
+from preserve_upstream_compat import CHINA_DOH, DNS_OVERLAP_GUARD, patch_dns_policy_overlap, patch_js_dns, patch_static_dns
 from preserve_downstream import ensure_static_fcm_ipv6_prefer
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_full_dns_policy_overlap_replay_is_idempotent(self):
+        for name in ('mihomoScript.js', 'concordScript.js'):
+            path = ROOT / 'Script' / name
+            source = path.read_text(encoding='utf-8').replace(DNS_OVERLAP_GUARD, '')
+            patched = patch_dns_policy_overlap(source, path)
+            self.assertIn(DNS_OVERLAP_GUARD, patched)
+            self.assertEqual(patch_dns_policy_overlap(patched, path), patched)
+
     def test_dns_replay_supports_nested_and_flat_upstream_anchors(self):
         for name in ('mihomoConfig.yaml', 'mihomoConfigLite.yaml'):
             original = (ROOT / 'Config' / name).read_text(encoding='utf-8')

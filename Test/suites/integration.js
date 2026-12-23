@@ -550,6 +550,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     ['patreon', 'Patreon'],
   ];
   // 包含直连节点的分流组（加回“直连”成员）同样不写入 nameserver-policy
+  const protectsDirectDnsOverlap = scriptFile.endsWith('/mihomoScript.js') || scriptFile.endsWith('/concordScript.js');
   const directGroupDomainProviders = [
     ['googlefcm', 'FCM'],
     ['microsoft', 'Microsoft'],
@@ -572,6 +573,14 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       if (!(providerName in out['rule-providers'])) continue;
 
       const key = `rule-set:${providerName}`;
+      if (
+        protectsDirectDnsOverlap &&
+        ((groupName === 'Google' && api.ruleOptionsEnable.FCM) ||
+          (groupName === 'AI' && api.ruleOptionsEnable.Microsoft))
+      ) {
+        h.assert(!(key in policy), `${key} 不应覆盖优先直连组的域名`);
+        continue;
+      }
       h.assertDeep(
         policy[key],
         [`1.1.1.1#${groupName}`, `https://dns.google/dns-query#${groupName}`],
@@ -606,10 +615,49 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         }
       }
     }
-    h.assert('rule-set:google' in policy, '应写入 Google 域名规则集策略');
+    if (!protectsDirectDnsOverlap || !api.ruleOptionsEnable.FCM)
+      h.assert('rule-set:google' in policy, '应写入 Google 域名规则集策略');
     h.assert(!('rule-set:google_ip' in policy), 'IP 规则集不应写入 nameserver-policy');
     h.assert(!('rule-set:category-ads' in policy), '拒绝类分流组（AdBlock）不应写入 nameserver-policy');
   });
+  if (protectsDirectDnsOverlap) {
+    h.test('FCM/Microsoft 与 Google/AI 域名重叠时保留原 DNS 兜底，关闭前置组后恢复新策略', () => {
+      const cases = [
+        ['mtalk.google.com', 'FCM', 'googlefcm', 'Google', 'google'],
+        ['copilot.microsoft.com', 'Microsoft', 'microsoft', 'AI', 'ai'],
+      ];
+      // 以已知重叠域名构建最小规则集成员 fixture，不依赖网络或实时下载。
+      const resolver = (policy, memberships) => {
+        for (const [key, value] of Object.entries(policy)) {
+          if (key.startsWith('rule-set:') && memberships.includes(key.slice(9))) return value;
+        }
+        return policy['*'];
+      };
+      for (const [domain, directGroup, directProvider, broadGroup, broadProvider] of cases) {
+        withOptions(api, { [directGroup]: true, [broadGroup]: true }, () => {
+          const out = api.main(fx.typicalSubscription());
+          const policy = out.dns['nameserver-policy'];
+          const earlier = out.rules.indexOf(`RULE-SET,${directProvider},${directGroup}`);
+          const later = out.rules.indexOf(`RULE-SET,${broadProvider},${broadGroup}`);
+          h.assert(earlier >= 0 && later > earlier, `${domain}: 前置组优先`);
+          h.assertDeep(resolver(policy, [directProvider, broadProvider]), 'system', `${domain}: 不应依赖后置代理`);
+          h.assertDeep(
+            resolver(policy, [directProvider, broadProvider, 'cn']),
+            policy['rule-set:cn'],
+            `${domain}: 保留国内兜底`,
+          );
+        });
+        withOptions(api, { [directGroup]: false, [broadGroup]: true }, () => {
+          const out = api.main(fx.typicalSubscription());
+          h.assertDeep(
+            resolver(out.dns['nameserver-policy'], [broadProvider]),
+            [`1.1.1.1#${broadGroup}`, `https://dns.google/dns-query#${broadGroup}`],
+            `${domain}: 前置组关闭后恢复新策略`,
+          );
+        });
+      }
+    });
+  }
   h.test('分流组自定义开关关闭时不写入对应 DNS 策略', () =>
     withOptions(api, { Google: false }, () => {
       const out = api.main(fx.typicalSubscription());

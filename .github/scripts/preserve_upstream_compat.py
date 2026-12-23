@@ -278,6 +278,35 @@ def patch_concord_smart_group_name(path):
     path.write_text(text, encoding='utf-8')
 
 
+# 广义 Google / AI 域名集与优先直连服务的确切交集由运行时下载的规则集决定。
+# 保守地不生成对应广义 DNS 策略，保留原有 system / cn 兜底；避免覆盖直连服务。
+DNS_OVERLAP_GUARD = """    // NetWeave: FCM / Microsoft 优先于 Google / AI；避免 DNS 被后续广义规则集接管。
+    if ((svc.name === 'Google' && ruleOptionsEnable.FCM) || (svc.name === 'AI' && ruleOptionsEnable.Microsoft)) {
+      continue;
+    }
+"""
+
+
+def patch_dns_policy_overlap(text, path):
+    start = text.find('function buildRuleSetDnsPolicy() {')
+    if start == -1:
+        raise RuntimeError(f'{path}: upstream DNS policy builder not found')
+    end = text.find('\n  return ruleSetDnsPolicy;', start)
+    if end == -1:
+        raise RuntimeError(f'{path}: unsupported DNS policy builder layout')
+    block = text[start:end]
+    anchor = '    if (svc.reject || svc.direct || !ruleOptionsEnable[svc.name] || !svc.providers) continue;\n'
+    if block.count(anchor) != 1:
+        raise RuntimeError(f'{path}: unsupported DNS policy group selection')
+    if block.count(DNS_OVERLAP_GUARD) == 0:
+        if '// NetWeave: FCM / Microsoft' in block:
+            raise RuntimeError(f'{path}: modified DNS overlap guard')
+        block = block.replace(anchor, anchor + DNS_OVERLAP_GUARD, 1)
+    if block.count(DNS_OVERLAP_GUARD) != 1:
+        raise RuntimeError(f'{path}: duplicate DNS overlap guard')
+    return text[:start] + block + text[end:]
+
+
 def main():
     for file in STATIC_FILES:
         patch_static(file)
@@ -285,6 +314,8 @@ def main():
         patch_js(file)
     for path in (Path('Script/concordScript.js'), Path('Script/concordScriptLite.js')):
         patch_concord_smart_group_name(path)
+    for path in (Path('Script/mihomoScript.js'), Path('Script/concordScript.js')):
+        path.write_text(patch_dns_policy_overlap(path.read_text(encoding='utf-8'), path), encoding='utf-8')
 
     for file in STATIC_FILES:
         text = file.read_text(encoding='utf-8')
