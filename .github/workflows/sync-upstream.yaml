@@ -88,7 +88,7 @@ jobs:
                 # 避免上游移除/改写这些保护条件。其他上游测试文件仍正常合并。
                 git checkout --ours -- "$file"
                 ;;
-              Config/mihomoConfig.yaml|Config/mihomoConfigLite.yaml|Config/concordConfig.yaml|Script/Script.js|Script/mihomoScriptLite.js|Script/mihomoScript.js|Script/concordScript.js)
+              Config/mihomoConfig.yaml|Config/mihomoConfigLite.yaml|Config/concordConfig.yaml|Script/Script.js|Script/mihomoScriptLite.js|Script/mihomoScript.js|Script/concordScript.js|Script/concordScriptLite.js)
                 # 核心文件先采用上游最新结构，再统一重放 NetWeave 的最小语义 patch。
                 git checkout --theirs -- "$file"
                 ;;
@@ -127,7 +127,7 @@ jobs:
           python3 .github/scripts/preserve_bt.py
           python3 .github/scripts/preserve_airport_dns.py
           python3 .github/scripts/preserve_service_nodes.py
-          prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js
+          prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js
           prettier --write Test/suites/integration.js
           if [ -f Script/mihomoScriptLite.js ]; then
             cp Script/Script.js Script/mihomoScriptLite.js
@@ -144,6 +144,7 @@ jobs:
             Script/mihomoScript.js
             Config/concordConfig.yaml
             Script/concordScript.js
+            Script/concordScriptLite.js
           )
 
           if [ -f Script/mihomoScriptLite.js ]; then
@@ -180,6 +181,7 @@ jobs:
           fi
           node --check Script/mihomoScript.js
           node --check Script/concordScript.js
+          node --check Script/concordScriptLite.js
 
       - name: Run integration tests
         run: |
@@ -189,7 +191,7 @@ jobs:
 
       - name: Commit protected downstream changes
         run: |
-          git add Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Test/suites/integration.js
+          git add Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js Test/suites/integration.js
           if [ -f Script/mihomoScriptLite.js ]; then
             git add -- Script/mihomoScriptLite.js
           fi

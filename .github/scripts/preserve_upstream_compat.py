@@ -228,11 +228,63 @@ def patch_js(path):
     path.write_text(text, encoding='utf-8')
 
 
+
+SMART_GROUP_NAME_GUARD = '''/**
+ * 保留与新增智能选择组同名的节点，避免 Concord 拒绝配置，并同步节点引用。
+ *
+ * @param {object[]} filteredProxies 订阅节点
+ * @param {object[]} customProxies 自定义节点
+ * @param {string[]} customProxyNames 自定义节点名称列表（亦为自建组成员）
+ */
+function reserveSmartGroupName(filteredProxies, customProxies, customProxyNames) {
+  if (!ruleOptionsEnable.智能选择) return;
+  const reservedName = '智能选择';
+  const usedNames = new Set([...filteredProxies, ...customProxies, ...directProxies].map((proxy) => proxy.name));
+  if (!usedNames.has(reservedName)) return;
+
+  let replacement = `节点-${reservedName}`;
+  while (usedNames.has(replacement)) replacement = `节点-${replacement}`;
+  for (const proxies of [filteredProxies, customProxies]) {
+    for (let index = 0; index < proxies.length; index++) {
+      const proxy = proxies[index];
+      if (proxy.name === reservedName || proxy['dialer-proxy'] === reservedName) {
+        proxies[index] = {
+          ...proxy,
+          ...(proxy.name === reservedName && { name: replacement }),
+          ...(proxy['dialer-proxy'] === reservedName && { 'dialer-proxy': replacement }),
+        };
+      }
+    }
+  }
+  const customIndex = customProxyNames.indexOf(reservedName);
+  if (customIndex !== -1) customProxyNames[customIndex] = replacement;
+}
+
+'''
+
+
+def patch_concord_smart_group_name(path):
+    text = path.read_text(encoding='utf-8')
+    marker = '// --- 主入口 ---'
+    call = '  reserveSmartGroupName(filteredProxies, customProxies, customProxyNames);'
+    anchor = '  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);'
+    if text.count('function reserveSmartGroupName(') == 0:
+        if text.count(marker) != 1 or text.count(anchor) != 1 or call in text:
+            raise RuntimeError(f'{path}: unsupported Concord smart group name guard layout')
+        text = text.replace(marker, SMART_GROUP_NAME_GUARD + marker, 1)
+        text = text.replace(anchor, anchor + '\n' + call, 1)
+    if text.count('function reserveSmartGroupName(') != 1 or text.count(call) != 1:
+        raise RuntimeError(f'{path}: Concord smart group name guard incomplete')
+    path.write_text(text, encoding='utf-8')
+
+
 def main():
     for file in STATIC_FILES:
         patch_static(file)
     for file in JS_FILES:
         patch_js(file)
+    for path in (Path('Script/concordScript.js'), Path('Script/concordScriptLite.js')):
+        patch_concord_smart_group_name(path)
 
     for file in STATIC_FILES:
         text = file.read_text(encoding='utf-8')
