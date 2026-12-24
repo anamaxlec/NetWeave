@@ -339,15 +339,23 @@ def ensure_bilibili_direct(text, path):
 
 # Upstream's 2026-12-24 fix stopped matching x0.6, but it also lost
 # valid explicit x0.3 rates whenever a node name contained 期 or 剩.
-# Match the entire numeric token; preserve the notice guard for bare decimals.
+# Match ASCII rates as complete numeric tokens, treating any Unicode decimal
+# digit (including after punctuation) as a numeric continuation. Preserve the
+# notice guard for bare decimals.
 UPSTREAM_LOW_RATE_FRAGMENT = r'(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?!\.))'
-NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\d.])0(\.(?:[0-4]\d*|50*)(?!\d|\.\d)|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4]\d*|50*))?(?!\d|\.\d))'
+NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\p{Nd}.．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd}))'
 
 
 def patch_low_rate_token(text):
     # Only replay against the known upstream fragment; leave later upstream
     # revisions intact so a genuinely different expression can be reviewed.
-    return text.replace(UPSTREAM_LOW_RATE_FRAGMENT, NETWEAVE_LOW_RATE_FRAGMENT)
+    text = text.replace(UPSTREAM_LOW_RATE_FRAGMENT, NETWEAVE_LOW_RATE_FRAGMENT)
+    # Property escapes need Unicode mode in JS; the YAML filters use their
+    # regex engine's native Unicode category syntax.
+    return ''.join(
+        line.replace('/i,', '/iu,') if NETWEAVE_LOW_RATE_FRAGMENT in line and line.lstrip().startswith('/') else line
+        for line in text.splitlines(keepends=True)
+    )
 
 
 def main():

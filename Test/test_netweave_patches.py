@@ -34,15 +34,20 @@ class NetWeavePatchTests(unittest.TestCase):
         self.assertEqual(patch_low_rate_token(UPSTREAM_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
         self.assertEqual(patch_low_rate_token(NETWEAVE_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
         self.assertEqual(patch_low_rate_token('unrelated regex'), 'unrelated regex')
+        js = f'  /{UPSTREAM_LOW_RATE_FRAGMENT}/i,\n'
+        fixed_js = f'  /{NETWEAVE_LOW_RATE_FRAGMENT}/iu,\n'
+        self.assertEqual(patch_low_rate_token(js), fixed_js)
+        self.assertEqual(patch_low_rate_token(fixed_js), fixed_js)
         for path in sorted((ROOT / 'Config').glob('*Config*.yaml')):
             with self.subTest(file=path.name):
                 text = path.read_text(encoding='utf-8')
                 match = re.search(r"&low_filter\s*\{\s*filter:\s*'([^']+)'", text)
                 self.assertIsNotNone(match, 'low_filter anchor missing')
-                pattern = match.group(1)
+                # Python's Unicode \d denotes the same Nd category.
+                pattern = match.group(1).replace(r'\p{Nd}', r'\d')
                 for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.'):
                     self.assertIsNotNone(re.search(pattern, name), name)
-                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2'):
+                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2', '日本 x0.６', '日本 x0.5.２', '日本 x0.5٦', '日本 x0６', '日本 ６0.3x', '日本 x0．６', '日本 x0٫٦'):
                     self.assertIsNone(re.search(pattern, name), name)
 
     def test_bilibili_pcdn_replay(self):
