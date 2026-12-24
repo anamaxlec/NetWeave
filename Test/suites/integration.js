@@ -812,6 +812,25 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(groupByName(out['proxy-groups'], '日本'), '日本组仍应存在');
     }),
   );
+  h.test('显式低倍率长期节点正确分组和过滤，超过 0.5 不误判', () => {
+    const fixture = () => {
+      const cfg = fx.minimalSubscription();
+      cfg.proxies.push(
+        { ...cfg.proxies[0], name: '🇯🇵 日本 x0.3 长期' },
+        { ...cfg.proxies[0], name: '🇯🇵 日本 x0.51 长期' },
+      );
+      return cfg;
+    };
+    const out = api.main(fixture());
+    const low = groupByName(out['proxy-groups'], '低倍率节点');
+    h.assert(low && low.proxies.includes('🇯🇵 日本 x0.3 长期'), '显式低倍率长期节点应入低倍率组');
+    h.assert(!low.proxies.includes('🇯🇵 日本 x0.51 长期'), '超过 0.5 不应入低倍率组');
+    withOptions(api, { 过滤低倍率节点: true }, () => {
+      const filtered = proxyNames(api.main(fixture()).proxies);
+      h.assert(!filtered.includes('🇯🇵 日本 x0.3 长期'), '应过滤显式低倍率节点');
+      h.assert(filtered.includes('🇯🇵 日本 x0.51 长期'), '应保留非低倍率节点');
+    });
+  });
   h.test('生成倍率组=false → 不生成倍率组，节点按地区归类', () =>
     withOptions(api, { 生成高低倍率组: false }, () => {
       const out = api.main(fx.typicalSubscription());

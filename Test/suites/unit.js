@@ -53,10 +53,19 @@ function runUnitTests(h, api) {
     h.assert(n.includes('日本'));
   });
   h.test('低倍率边界：0.5 以下及 x0 正确归类，x0.6 不误判', () => {
-    for (const name of ['日本 0.5x', '日本 x0.5', '日本 x0']) {
+    for (const name of ['日本 0.5x', '日本 x0.5', '日本 x0', '日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期']) {
       h.assert(matched(name).includes('低倍率节点'), name + ' 应属于低倍率节点');
     }
-    for (const name of ['日本 x0.6', '日本 0.6x', '日本 免费']) {
+    for (const name of [
+      '日本 x0.6',
+      '日本 0.6x',
+      '日本 免费',
+      '日本 x0.51 长期',
+      '日本 x0.51',
+      '日本 x0.5.2',
+      '日本 剩余 0.3',
+      '日本 到期 0.3',
+    ]) {
       h.assert(!matched(name).includes('低倍率节点'), name + ' 不应误判为低倍率节点');
     }
   });
