@@ -40,9 +40,9 @@ class NetWeavePatchTests(unittest.TestCase):
                 match = re.search(r"&low_filter\s*\{\s*filter:\s*'([^']+)'", text)
                 self.assertIsNotNone(match, 'low_filter anchor missing')
                 pattern = match.group(1)
-                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x'):
+                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.'):
                     self.assertIsNotNone(re.search(pattern, name), name)
-                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3'):
+                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2'):
                     self.assertIsNone(re.search(pattern, name), name)
 
     def test_bilibili_pcdn_replay(self):

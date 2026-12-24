@@ -341,7 +341,7 @@ def ensure_bilibili_direct(text, path):
 # valid explicit x0.3 rates whenever a node name contained 期 or 剩.
 # Match the entire numeric token; preserve the notice guard for bare decimals.
 UPSTREAM_LOW_RATE_FRAGMENT = r'(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?!\.))'
-NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\d.])0(\.(?:[0-4]\d*|50*)(?![\d.])|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4]\d*|50*))?(?![\d.]))'
+NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\d.])0(\.(?:[0-4]\d*|50*)(?!\d|\.\d)|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4]\d*|50*))?(?!\d|\.\d))'
 
 
 def patch_low_rate_token(text):
