@@ -45,9 +45,9 @@ class NetWeavePatchTests(unittest.TestCase):
                 self.assertIsNotNone(match, 'low_filter anchor missing')
                 # Python's Unicode \d denotes the same Nd category.
                 pattern = match.group(1).replace(r'\p{Nd}', r'\d')
-                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.'):
+                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.', '日本,0.3x', '日本，0.3x', '日本．0.3x'):
                     self.assertIsNotNone(re.search(pattern, name), name)
-                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2', '日本 x0.６', '日本 x0.5.２', '日本 x0.5٦', '日本 x0６', '日本 ６0.3x', '日本 x0．６', '日本 x0٫٦'):
+                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2', '日本 x0.６', '日本 x0.5.２', '日本 x0.5٦', '日本 x0６', '日本 ６0.3x', '日本 x0．６', '日本 x0٫٦', '日本 1,0.3x', '日本 １，0.3x', '日本 1．0.3x'):
                     self.assertIsNone(re.search(pattern, name), name)
 
     def test_bilibili_pcdn_replay(self):

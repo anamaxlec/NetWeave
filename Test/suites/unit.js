@@ -65,6 +65,9 @@ function runUnitTests(h, api) {
       '日本 0.3.IPLC',
       '日本 0.3.',
       '日本 x0.IPLC',
+      '日本,0.3x',
+      '日本，0.3x',
+      '日本．0.3x',
     ]) {
       h.assert(matched(name).includes('低倍率节点'), name + ' 应属于低倍率节点');
     }
@@ -81,6 +84,9 @@ function runUnitTests(h, api) {
       '日本 x0６',
       '日本 x0．６',
       '日本 x0٫٦',
+      '日本 1,0.3x',
+      '日本 １，0.3x',
+      '日本 1．0.3x',
       '日本 ６0.3x',
       '日本 x0.51.IPLC',
       '日本 0.5.2',

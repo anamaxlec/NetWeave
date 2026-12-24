@@ -822,6 +822,9 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         { ...cfg.proxies[0], name: '🇯🇵 日本 x0.5.2' },
         { ...cfg.proxies[0], name: '🇯🇵 日本 x0.６' },
         { ...cfg.proxies[0], name: '🇯🇵 日本 x0.5.２' },
+        { ...cfg.proxies[0], name: '🇯🇵 日本,0.3x' },
+        { ...cfg.proxies[0], name: '🇯🇵 日本，0.3x' },
+        { ...cfg.proxies[0], name: '🇯🇵 日本 1,0.3x' },
       );
       return cfg;
     };
@@ -833,6 +836,9 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assert(!low.proxies.includes('🇯🇵 日本 x0.5.2'), '多段数字不应误入低倍率组');
     h.assert(!low.proxies.includes('🇯🇵 日本 x0.６'), '全角数字不应误入低倍率组');
     h.assert(!low.proxies.includes('🇯🇵 日本 x0.5.２'), '全角多段数字不应误入低倍率组');
+    h.assert(low.proxies.includes('🇯🇵 日本,0.3x'), '英文逗号分隔低倍率节点应入组');
+    h.assert(low.proxies.includes('🇯🇵 日本，0.3x'), '中文逗号分隔低倍率节点应入组');
+    h.assert(!low.proxies.includes('🇯🇵 日本 1,0.3x'), '数字逗号连续不应误判');
     withOptions(api, { 过滤低倍率节点: true }, () => {
       const filtered = proxyNames(api.main(fixture()).proxies);
       h.assert(!filtered.includes('🇯🇵 日本 x0.3 长期'), '应过滤显式低倍率节点');
@@ -841,6 +847,9 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(filtered.includes('🇯🇵 日本 x0.5.2'), '应保留多段数字节点');
       h.assert(filtered.includes('🇯🇵 日本 x0.６'), '应保留全角数字节点');
       h.assert(filtered.includes('🇯🇵 日本 x0.5.２'), '应保留全角多段数字节点');
+      h.assert(!filtered.includes('🇯🇵 日本,0.3x'), '应过滤英文逗号分隔低倍率节点');
+      h.assert(!filtered.includes('🇯🇵 日本，0.3x'), '应过滤中文逗号分隔低倍率节点');
+      h.assert(filtered.includes('🇯🇵 日本 1,0.3x'), '应保留数字逗号连续节点');
     });
   });
   h.test('生成倍率组=false → 不生成倍率组，节点按地区归类', () =>

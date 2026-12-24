@@ -343,7 +343,7 @@ def ensure_bilibili_direct(text, path):
 # digit (including after punctuation) as a numeric continuation. Preserve the
 # notice guard for bare decimals.
 UPSTREAM_LOW_RATE_FRAGMENT = r'(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?!\.))'
-NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\p{Nd}.．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd}))'
+NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd}))'
 
 
 def patch_low_rate_token(text):
