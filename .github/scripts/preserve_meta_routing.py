@@ -83,7 +83,12 @@ DEDICATED_AI = (
         'OpenAI', 'openai', 'openai', 'OpenAI.svg',
         tuple(('DOMAIN-SUFFIX', host) for host in (
             'openai.com', 'chatgpt.com', 'chat.com', 'sora.com',
-            'oaistatic.com', 'oaiusercontent.com',
+            'oaistatic.com', 'oaiusercontent.com', 'chatgpt.site', 'oaistatsig.com', 'dotmail.com',
+        )) + tuple(('DOMAIN', host) for host in (
+            'browser-intake-datadoghq.com', 'rum.browser-intake-datadoghq.com',
+            'o207216.ingest.sentry.io', 'o207216.ingest.us.sentry.io',
+            'o33249.ingest.sentry.io', 'o33249.ingest.us.sentry.io',
+            'openai.qualtrics.com',
         )),
     ),
 )
@@ -151,7 +156,10 @@ def patch_full_script(text):
             text = text[:start].replace('  Google: true,', f'  {name}: true,\n  Google: true,', 1) + text[start:]
             start = text.index('const serviceConfigs = [\n')
             end = text.index('\n];', start) + 1
-        section = pattern.sub(lambda m: append_script_routes(m[0], service_routes(service)), section, count=1)
+        block = append_script_routes(pattern.search(section)[0], service_routes(service))
+        if name == 'OpenAI' and '    priority: true,' not in block:
+            block = block.replace("    name: 'OpenAI',\n", "    name: 'OpenAI',\n    priority: true,\n", 1)
+        section = pattern.sub(lambda _: block, section, count=1)
     ai = re.compile(r"(?ms)^  \{\n    name: 'AI',\n.*?^  \},\n")
     match = ai.search(section)
     if not match:
@@ -196,7 +204,14 @@ def patch_full_static(text):
         for route in service_routes(service)[:-1]:
             text = text.replace(f'  - {route}\n', '')
         entries = ''.join(f'  - {route}\n' for route in service_routes(service))
-        text = text.replace(provider, entries, 1)
+        if name == 'OpenAI':
+            # 在 B 站直连和广告规则前插入整组，保留原有策略组顺序。
+            anchor = '  # 广告拦截\n'
+            if text.count(anchor) != 1:
+                raise ValueError('missing unique AdBlock section')
+            text = text.replace(provider, '', 1).replace(anchor, entries + anchor, 1)
+        else:
+            text = text.replace(provider, entries, 1)
 
     text = patch_static(text)
     fallback = '  - RULE-SET,ai,AI\n'

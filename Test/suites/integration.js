@@ -34,6 +34,31 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     if (netweaveVariant) h.test(name, test);
   };
   if (meta.full || scriptFile.endsWith('/concordScript.js')) {
+    h.test('OpenAI 与 Dot 先于广告拦截，关闭 OpenAI 时不残留专用路由', () => {
+      const { rules } = api.main(fx.typicalSubscription());
+      const ads = rules.indexOf('RULE-SET,category-ads,AdBlock');
+      const openai = rules.indexOf('RULE-SET,openai,OpenAI');
+      h.assert(openai >= 0 && openai < ads);
+      for (const host of ['chatgpt.com', 'chatgpt.site', 'oaistatsig.com', 'dotmail.com']) {
+        h.assert(rules.slice(0, openai).includes(`DOMAIN-SUFFIX,${host},OpenAI`), host);
+      }
+      for (const host of [
+        'browser-intake-datadoghq.com',
+        'rum.browser-intake-datadoghq.com',
+        'o207216.ingest.sentry.io',
+        'o207216.ingest.us.sentry.io',
+        'o33249.ingest.sentry.io',
+        'o33249.ingest.us.sentry.io',
+        'openai.qualtrics.com',
+      ]) {
+        h.assert(rules.slice(0, openai).includes(`DOMAIN,${host},OpenAI`), host);
+      }
+      withOptions(api, { OpenAI: false }, () => {
+        const disabled = api.main(fx.typicalSubscription()).rules;
+        h.assert(!disabled.some((rule) => rule.endsWith(',OpenAI')));
+        h.assert(disabled.includes('RULE-SET,category-ads,AdBlock'));
+      });
+    });
     h.test('OpenAI 与 Gemini 独立分流，通用 AI 位于服务规则之后', () => {
       const out = api.main(fx.typicalSubscription());
       const fallback = out.rules.indexOf('RULE-SET,ai,AI');
