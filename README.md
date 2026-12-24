@@ -256,9 +256,9 @@ https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Config/mihomoConfigLit
 
 常用选项包括：
 
-- 手动选择 / 自动选择 / 负载均衡
+- 手动选择 / 自动选择（Mihomo）/ 智能选择（Concord）
 - 各类独立分流策略组
-- 生成地区自动选择组
+- 生成地区自动选择组（Mihomo）/ 地区智能选择组（Concord）
 - 隐藏地区手动选择组
 - 生成高 / 低倍率节点组
 - 过滤高倍率或非地区节点
@@ -323,9 +323,11 @@ FCM / Android 推送相关域名
 
 包括但不限于：
 
-`默认代理`、`手动选择`、`自动选择`、`负载均衡`、`FCM`、`YouTube`、`Gemini`、`OpenAI`、`Anthropic`、`GitHub`、`Google`、`AI`、`Microsoft`、`Apple`、`Telegram`、`Nintendo`、`Steam`、`TikTok`、`Twitter`、`Instagram`、`Netflix`、`Emby`、`PikPak`、`Spotify`、`EHentai`、`AdBlock`、`直连`、`漏网之鱼`。
+`默认代理`、`手动选择`、`自动选择`（Mihomo）、`智能选择`（Concord）、`FCM`、`YouTube`、`Gemini`、`OpenAI`、`Anthropic`、`GitHub`、`Google`、`AI`、`Microsoft`、`Apple`、`Telegram`、`Nintendo`、`Steam`、`TikTok`、`Twitter`、`Instagram`、`Netflix`、`Emby`、`PikPak`、`Spotify`、`EHentai`、`AdBlock`、`直连`、`漏网之鱼`。
 
 地区节点组包括：香港、日本、美国、新加坡、台湾省，以及低倍率、高倍率和其他节点组。
+
+Concord 已跟随上游移除基础及地区自动选择组，原先手动选中这些组的用户更新后需重新选择出口；Mihomo 自动选择组仍保留。
 
 ## 说明
 

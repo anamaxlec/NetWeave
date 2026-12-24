@@ -52,6 +52,14 @@ function runUnitTests(h, api) {
     h.assert(n.includes('低倍率节点'));
     h.assert(n.includes('日本'));
   });
+  h.test('低倍率边界：0.5 以下及 x0 正确归类，x0.6 不误判', () => {
+    for (const name of ['日本 0.5x', '日本 x0.5', '日本 x0']) {
+      h.assert(matched(name).includes('低倍率节点'), name + ' 应属于低倍率节点');
+    }
+    for (const name of ['日本 x0.6', '日本 0.6x', '日本 免费']) {
+      h.assert(!matched(name).includes('低倍率节点'), name + ' 不应误判为低倍率节点');
+    }
+  });
   h.test('香港 2x 速率 → 高倍率节点 + 香港', () => {
     const n = matched('香港 2x 速率');
     h.assert(n.includes('高倍率节点'));
