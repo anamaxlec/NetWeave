@@ -20,11 +20,36 @@ from netweave_patch_helpers import (  # noqa: E402
     ensure_fcm_preferred_exit_before_selected,
 )
 from preserve_upstream_compat import CHINA_DOH, DNS_OVERLAP_GUARD, patch_dns_policy_overlap, patch_js_dns, patch_static_dns
-from preserve_upstream_compat import remove_bilibili_pcdn_blocks
+from preserve_upstream_compat import (
+    remove_bilibili_pcdn_blocks,
+    patch_low_rate_token,
+    UPSTREAM_LOW_RATE_FRAGMENT,
+    NETWEAVE_LOW_RATE_FRAGMENT,
+)
 from preserve_downstream import ensure_static_fcm_ipv6_prefer
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_low_rate_token_replay_and_static_boundary(self):
+        self.assertEqual(patch_low_rate_token(UPSTREAM_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
+        self.assertEqual(patch_low_rate_token(NETWEAVE_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
+        self.assertEqual(patch_low_rate_token('unrelated regex'), 'unrelated regex')
+        js = f'  /{UPSTREAM_LOW_RATE_FRAGMENT}/i,\n'
+        fixed_js = f'  /{NETWEAVE_LOW_RATE_FRAGMENT}/iu,\n'
+        self.assertEqual(patch_low_rate_token(js), fixed_js)
+        self.assertEqual(patch_low_rate_token(fixed_js), fixed_js)
+        for path in sorted((ROOT / 'Config').glob('*Config*.yaml')):
+            with self.subTest(file=path.name):
+                text = path.read_text(encoding='utf-8')
+                match = re.search(r"&low_filter\s*\{\s*filter:\s*'([^']+)'", text)
+                self.assertIsNotNone(match, 'low_filter anchor missing')
+                # Python's Unicode \d denotes the same Nd category.
+                pattern = match.group(1).replace(r'\p{Nd}', r'\d')
+                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.', '日本,0.3x', '日本，0.3x', '日本．0.3x'):
+                    self.assertIsNotNone(re.search(pattern, name), name)
+                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2', '日本 x0.６', '日本 x0.5.２', '日本 x0.5٦', '日本 x0６', '日本 ６0.3x', '日本 x0．６', '日本 x0٫٦', '日本 1,0.3x', '日本 １，0.3x', '日本 1．0.3x'):
+                    self.assertIsNone(re.search(pattern, name), name)
+
     def test_bilibili_pcdn_replay(self):
         keep = "  '+.example.com': ['0.0.0.0']\n  '+.edge.mountaintoys.cn': ['192.0.2.1']\n"
         for prefix, comma in (('//', ','), ('#', '')):
