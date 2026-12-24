@@ -317,10 +317,30 @@ def remove_bilibili_pcdn_blocks(text):
     )
 
 
+def ensure_bilibili_direct(text, path):
+    # category-ads 也收录了这些视频节点，必须先于广告规则匹配。
+    domains = ('mcdn.bilivideo.com', 'mcdn.bilivideo.cn', 'edge.mountaintoys.cn', 'h2.smtcdns.net')
+    rules = [f'DOMAIN-SUFFIX,{domain},DIRECT' for domain in domains]
+    ads = 'RULE-SET,category-ads,AdBlock'
+    if ads not in text:
+        return text
+    if path.suffix == '.js':
+        anchor = f"rules: ['{ads}'],"
+        block = 'rules: [\n' + ''.join(f"      '{rule}',\n" for rule in [*rules, ads]) + '    ],'
+    else:
+        anchor = f'  - {ads}\n'
+        block = ''.join(f'  - {rule}\n' for rule in [*rules, ads])
+    if block in text:
+        return text
+    if text.count(anchor) != 1 or any(rule in text for rule in rules):
+        raise RuntimeError(f'{path}: unexpected AdBlock rules, check Bilibili exceptions')
+    return text.replace(anchor, block, 1)
+
+
 def main():
     for path in [*Path('Script').glob('*.js'), *Path('Config').glob('*.yaml')]:
         source = path.read_text(encoding='utf-8')
-        updated = remove_bilibili_pcdn_blocks(source)
+        updated = ensure_bilibili_direct(remove_bilibili_pcdn_blocks(source), path)
         if updated != source:
             path.write_text(updated, encoding='utf-8')
 

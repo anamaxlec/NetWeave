@@ -802,7 +802,13 @@ const serviceConfigs = [
       },
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
-    rules: ['RULE-SET,category-ads,AdBlock'],
+    rules: [
+      'DOMAIN-SUFFIX,mcdn.bilivideo.com,DIRECT',
+      'DOMAIN-SUFFIX,mcdn.bilivideo.cn,DIRECT',
+      'DOMAIN-SUFFIX,edge.mountaintoys.cn,DIRECT',
+      'DOMAIN-SUFFIX,h2.smtcdns.net,DIRECT',
+      'RULE-SET,category-ads,AdBlock',
+    ],
   },
   {
     name: 'AI',

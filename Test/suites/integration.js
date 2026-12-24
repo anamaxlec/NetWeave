@@ -235,6 +235,18 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     );
   });
 
+  h.test('B 站视频节点在广告拦截前直连', () => {
+    const { rules } = api.main(fx.typicalSubscription());
+    const ads = rules.indexOf('RULE-SET,category-ads,AdBlock');
+    h.assert(ads >= 4, '缺少广告规则或前置白名单');
+    h.assertDeep(rules.slice(ads - 4, ads), [
+      'DOMAIN-SUFFIX,mcdn.bilivideo.com,DIRECT',
+      'DOMAIN-SUFFIX,mcdn.bilivideo.cn,DIRECT',
+      'DOMAIN-SUFFIX,edge.mountaintoys.cn,DIRECT',
+      'DOMAIN-SUFFIX,h2.smtcdns.net,DIRECT',
+    ]);
+  });
+
   // ---------------- DNS 与 hosts ----------------
   h.section('集成测试 · DNS 与 hosts');
   netweaveTest('机场 DNS 优先：节点专属解析策略优先，未指定的节点回退机场 DNS，普通网站 DNS 不变', () =>
