@@ -307,7 +307,23 @@ def patch_dns_policy_overlap(text, path):
     return text[:start] + block + text[end:]
 
 
+def remove_bilibili_pcdn_blocks(text):
+    # 上游的 PCDN 屏蔽会让播放器的主备地址同时失效。只删除指定的黑洞映射。
+    return re.sub(
+        r"""(?m)^(?:\n?[ \t]*(?://|#) 屏蔽哔哩哔哩PCDN[^\n]*|"""
+        r"""[ \t]*['"]\+\.(?:mcdn\.bilivideo\.(?:com|cn)|edge\.mountaintoys\.cn|h2\.smtcdns\.net)"""
+        r"""['"]:[ \t]*\[['"]0\.0\.0\.0['"]\],?)[ \t]*\n""",
+        '', text,
+    )
+
+
 def main():
+    for path in [*Path('Script').glob('*.js'), *Path('Config').glob('*.yaml')]:
+        source = path.read_text(encoding='utf-8')
+        updated = remove_bilibili_pcdn_blocks(source)
+        if updated != source:
+            path.write_text(updated, encoding='utf-8')
+
     for file in STATIC_FILES:
         patch_static(file)
     for file in JS_FILES:

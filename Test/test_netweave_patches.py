@@ -20,10 +20,20 @@ from netweave_patch_helpers import (  # noqa: E402
     ensure_fcm_preferred_exit_before_selected,
 )
 from preserve_upstream_compat import CHINA_DOH, DNS_OVERLAP_GUARD, patch_dns_policy_overlap, patch_js_dns, patch_static_dns
+from preserve_upstream_compat import remove_bilibili_pcdn_blocks
 from preserve_downstream import ensure_static_fcm_ipv6_prefer
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_bilibili_pcdn_replay(self):
+        keep = "  '+.example.com': ['0.0.0.0']\n  '+.edge.mountaintoys.cn': ['192.0.2.1']\n"
+        for prefix, comma in (('//', ','), ('#', '')):
+            source = keep + f'\n  {prefix} 屏蔽哔哩哔哩PCDN，解决访问视频卡顿问题\n'
+            for host in ('mcdn.bilivideo.com', 'mcdn.bilivideo.cn', 'edge.mountaintoys.cn', 'h2.smtcdns.net'):
+                source += f"  '+.{host}': ['0.0.0.0']{comma}\n"
+            self.assertEqual(remove_bilibili_pcdn_blocks(source), keep)
+            self.assertEqual(remove_bilibili_pcdn_blocks(keep), keep)
+
     def test_full_dns_policy_overlap_replay_is_idempotent(self):
         for name in ('mihomoScript.js', 'concordScript.js'):
             path = ROOT / 'Script' / name

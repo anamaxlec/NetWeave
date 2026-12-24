@@ -315,7 +315,6 @@ FCM / Android 推送相关域名
 - 自定义节点
 - 链式代理
 - 机场私有 DNS / hosts 节点解析兼容
-- Bilibili PCDN 屏蔽规则
 - Google Play 下载兼容处理
 - `rule-set` / MRS 规则集
 - Bettbox 图形化参数
