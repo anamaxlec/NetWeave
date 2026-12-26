@@ -1310,33 +1310,63 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
       ...emittedGroups.map(({ name }) => name),
     ]);
     const groupsByName = new Map(emittedGroups.map((group) => [group.name, group]));
-    const groupCanSelect = (groupName, proxyName) => {
-      const pending = [groupName];
+    // Plan all name resolutions before validating them. A relay can reach
+    // this proxy through another proxy's dialer, not just group membership.
+    const plannedDialers = new Map(
+      [...filteredProxies, ...directProxies, ...customProxies].map((p) => [p.name, p['dialer-proxy']]),
+    );
+    const ambiguousGroups = [];
+    const affected = [];
+    for (const proxy of customProxies) {
+      const target = proxy['dialer-proxy'];
+      const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
+      if (assigned === undefined) continue;
+      affected.push({ proxy, target });
+      // Preserve explicit group/built-in targets. Historical Concord Smart
+      // collisions follow the renamed subscription/custom node.
+      if (policyTargets.has(target) && target !== '智能选择') {
+        if (groupsByName.has(target)) ambiguousGroups.push({ proxy, target, assigned });
+      } else {
+        plannedDialers.set(proxy.name, assigned);
+      }
+    }
+    const reachesProxy = (target, proxyName) => {
+      const pending = [target];
       const visited = new Set();
       while (pending.length) {
         const name = pending.pop();
         if (name === proxyName) return true;
         if (visited.has(name)) continue;
         visited.add(name);
-        for (const member of groupsByName.get(name)?.proxies || []) pending.push(member);
+        pending.push(...(groupsByName.get(name)?.proxies || []));
+        const dialer = plannedDialers.get(name);
+        if (dialer) pending.push(dialer);
       }
       return false;
     };
+    // Only choose a distinct alias when it cannot lead back through any
+    // planned dialer. Recheck after all choices, independent of input order.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { proxy, target, assigned } of ambiguousGroups) {
+        if (plannedDialers.get(proxy.name) !== target || assigned === target || assigned === proxy.name) continue;
+        if (reachesProxy(target, proxy.name) && !reachesProxy(assigned, proxy.name)) {
+          plannedDialers.set(proxy.name, assigned);
+          changed = true;
+        }
+      }
+    }
+    for (const { proxy, target } of affected) {
+      const resolved = plannedDialers.get(proxy.name);
+      if (reachesProxy(resolved, proxy.name)) {
+        throw new Error(`自建节点「${proxy.name}」的中转「${target}」存在循环引用，请明确指定无循环的中转节点或策略组`);
+      }
+    }
     for (let index = 0; index < customProxies.length; index++) {
       const proxy = customProxies[index];
-      const target = proxy['dialer-proxy'];
-      const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
-      if (assigned === undefined) continue;
-      // Preserve explicit group/built-in targets unless the group can select
-      // this very proxy; then use the distinct renamed relay instead. The
-      // historical Concord Smart collision migration follows the renamed node.
-      if (policyTargets.has(target) && target !== '智能选择' && !groupCanSelect(target, proxy.name)) continue;
-      if (assigned === proxy.name) {
-        const copy = { ...proxy };
-        delete copy['dialer-proxy'];
-        customProxies[index] = copy;
-      } else if (assigned !== target) {
-        customProxies[index] = { ...proxy, 'dialer-proxy': assigned };
+      const resolved = plannedDialers.get(proxy.name);
+      if (resolved !== proxy['dialer-proxy']) {
+        customProxies[index] = { ...proxy, 'dialer-proxy': resolved };
       }
     }
   };

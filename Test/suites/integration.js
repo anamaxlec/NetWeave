@@ -444,6 +444,58 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(reachable, '测试场景应实际包含自身成员（直接或嵌套）');
     }
   });
+  h.test('自建中转同名策略组循环时明确报错而非删除中转', () => {
+    const customApi = loadScript(scriptFile, (code) =>
+      code.replace(
+        'const customProxyConfigs = [];',
+        `const customProxyConfigs = [{ name: '香港', type: 'ss', server: 'self-name.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港' }];`,
+      ),
+    );
+    const cfg = fx.minimalSubscription();
+    cfg.proxies.push({ ...cfg.proxies[0], name: '香港备用', server: 'safe-relay.example.com' });
+    h.assertThrows(() => customApi.main(cfg), /中转.*循环引用/);
+  });
+  h.test('自建中转改名后不得与另一个自建中转形成固定循环', () => {
+    for (const reverse of [false, true]) {
+      const nodes = [
+        {
+          name: '香港',
+          type: 'ss',
+          server: 'cycle-a.example.com',
+          port: 443,
+          cipher: 'aes-256-gcm',
+          password: 'x',
+          'dialer-proxy': '香港落地',
+        },
+        {
+          name: '香港落地',
+          type: 'ss',
+          server: 'cycle-b.example.com',
+          port: 443,
+          cipher: 'aes-256-gcm',
+          password: 'x',
+          'dialer-proxy': '香港',
+        },
+      ];
+      if (reverse) nodes.reverse();
+      const customApi = loadScript(scriptFile, (code) =>
+        code.replace('const customProxyConfigs = [];', `const customProxyConfigs = ${JSON.stringify(nodes)};`),
+      );
+      const cfg = fx.minimalSubscription();
+      cfg.proxies.push({ ...cfg.proxies[0], name: '香港备用', server: 'safe-relay.example.com' });
+      h.assertThrows(() => customApi.main(cfg), /中转.*循环引用/);
+      nodes.find((p) => p.server === 'cycle-b.example.com')['dialer-proxy'] = '🇭🇰 香港备用';
+      const safeApi = loadScript(scriptFile, (code) =>
+        code.replace('const customProxyConfigs = [];', `const customProxyConfigs = ${JSON.stringify(nodes)};`),
+      );
+      const safe = safeApi.main(cfg);
+      h.assertEqual(safe.proxies.find((p) => p.server === 'cycle-b.example.com')['dialer-proxy'], '🇭🇰 香港备用');
+      h.assertEqual(
+        safe.proxies.find((p) => p.server === 'cycle-a.example.com')['dialer-proxy'],
+        safe.proxies.find((p) => p.server === 'cycle-b.example.com').name,
+      );
+    }
+  });
   if (script.meta.smart) {
     h.test('Concord保留旧Smart同名订阅节点中转迁移', () => {
       const customApi = loadScript(scriptFile, (code) =>
