@@ -886,7 +886,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
     if (chainEnabled) {
       throw new Error('启用失败，请在脚本中添加自定义节点后尝试');
     }
-    return { customProxies: [], customProxyNames: [], customNodeGroup: null };
+    return { customProxies: [], customProxyNames: [], customNodeGroup: null, resolveCustomDialers: () => {} };
   }
 
   const usedNames = new Set(filteredProxies.map((p) => p.name));
@@ -919,10 +919,23 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
     customProxies.push(customProxy);
   }
 
-  if (!chainEnabled) {
+  const resolveCustomDialers = (emittedGroups) => {
+    if (chainEnabled) return;
+    const policyTargets = new Set([
+      'DIRECT',
+      'REJECT',
+      'REJECT-DROP',
+      'PASS',
+      ...directProxies.map(({ name }) => name),
+      ...emittedGroups.map(({ name }) => name),
+    ]);
     for (let index = 0; index < customProxies.length; index++) {
       const proxy = customProxies[index];
       const target = proxy['dialer-proxy'];
+      // Exact policy-group and built-in targets are intentional. Preserve the
+      // historical Concord Smart collision migration, which already followed
+      // the renamed node when a raw subscription/custom Smart name existed.
+      if (policyTargets.has(target) && target !== '智能选择') continue;
       const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
       if (assigned === undefined) continue;
       if (assigned === proxy.name) {
@@ -933,7 +946,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
         customProxies[index] = { ...proxy, 'dialer-proxy': assigned };
       }
     }
-  }
+  };
 
   const customProxyNames = customProxies.map((p) => p.name);
 
@@ -948,6 +961,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
     customProxies,
     customProxyNames,
     customNodeGroup,
+    resolveCustomDialers,
   };
 }
 
@@ -2259,7 +2273,7 @@ function main(config) {
   const subscriptionRenames = new Map();
   const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);
 
-  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(
+  const { customProxies, customProxyNames, customNodeGroup, resolveCustomDialers } = buildCustomGroup(
     filteredProxies,
     customProxyConfigs,
     subscriptionRenames,
@@ -2339,7 +2353,6 @@ function main(config) {
     'dns-hijack': ['any:53', 'tcp://any:53'],
   };
 
-  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
   newConfig['proxy-groups'] = [
     globalGroup,
     ...functionalGroups,
@@ -2348,6 +2361,8 @@ function main(config) {
     directGroup,
     ...generatedNodeGroups,
   ];
+  resolveCustomDialers(newConfig['proxy-groups']);
+  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
   newConfig['rule-providers'] = finalRuleProviders;
 
   return newConfig;

@@ -107,7 +107,10 @@ def patch_static_text(text, path):
         missing = sorted(set(BT_RULES) - set(present))
         raise RuntimeError(f"{path}: partial BT rules: {missing}")
     if not present:
-        marker = "  # 广告拦截\n"
+        # OpenAI has a protected priority block before ads. Insert BT before
+        # that block when present, matching the already established local order.
+        openai_marker = "  - DOMAIN-SUFFIX,openai.com,OpenAI\n"
+        marker = openai_marker if openai_marker in text else "  # 广告拦截\n"
         block = "  # BT / DHT 下载（默认直连；进程识别取决于内核环境）\n"
         block += "".join(f"  - {rule}\n" for rule in BT_RULES) + "\n"
         text = replace_once(text, marker, block + marker, path)

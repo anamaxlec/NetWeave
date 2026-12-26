@@ -267,11 +267,14 @@ def patch_concord_smart_group_name(path):
     text = path.read_text(encoding='utf-8')
     marker = '// --- 主入口 ---'
     call = '  reserveSmartGroupName(filteredProxies, customProxies, customProxyNames);'
-    anchor = '  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);'
+    legacy_anchor = '  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);'
+    patched_anchor = next(after for before, after in NODE_CLEANUP_REPLACEMENTS if legacy_anchor in before)
+    anchors = [anchor for anchor in (legacy_anchor, patched_anchor) if text.count(anchor) == 1]
     if text.count('function reserveSmartGroupName(') == 0:
-        if text.count(marker) != 1 or text.count(anchor) != 1 or call in text:
+        if text.count(marker) != 1 or len(anchors) != 1 or call in text:
             raise RuntimeError(f'{path}: unsupported Concord smart group name guard layout')
         text = text.replace(marker, SMART_GROUP_NAME_GUARD + marker, 1)
+        anchor = anchors[0]
         text = text.replace(anchor, anchor + '\n' + call, 1)
     if text.count('function reserveSmartGroupName(') != 1 or text.count(call) != 1:
         raise RuntimeError(f'{path}: Concord smart group name guard incomplete')
@@ -508,10 +511,23 @@ NODE_CLEANUP_REPLACEMENTS = [
     customProxies.push(customProxy);
   }
 
-  if (!chainEnabled) {
+  const resolveCustomDialers = (emittedGroups) => {
+    if (chainEnabled) return;
+    const policyTargets = new Set([
+      'DIRECT',
+      'REJECT',
+      'REJECT-DROP',
+      'PASS',
+      ...directProxies.map(({ name }) => name),
+      ...emittedGroups.map(({ name }) => name),
+    ]);
     for (let index = 0; index < customProxies.length; index++) {
       const proxy = customProxies[index];
       const target = proxy['dialer-proxy'];
+      // Exact policy-group and built-in targets are intentional. Preserve the
+      // historical Concord Smart collision migration, which already followed
+      // the renamed node when a raw subscription/custom Smart name existed.
+      if (policyTargets.has(target) && target !== '智能选择') continue;
       const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
       if (assigned === undefined) continue;
       if (assigned === proxy.name) {
@@ -522,18 +538,32 @@ NODE_CLEANUP_REPLACEMENTS = [
         customProxies[index] = { ...proxy, 'dialer-proxy': assigned };
       }
     }
-  }
+  };
 '''),
     ('''  const filteredProxies = filterAndNormalizeProxies(config);
 
   const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);''', '''  const subscriptionRenames = new Map();
   const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);
 
-  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(
+  const { customProxies, customProxyNames, customNodeGroup, resolveCustomDialers } = buildCustomGroup(
     filteredProxies,
     customProxyConfigs,
     subscriptionRenames,
   );'''),
+    ('    return { customProxies: [], customProxyNames: [], customNodeGroup: null };', '    return { customProxies: [], customProxyNames: [], customNodeGroup: null, resolveCustomDialers: () => {} };'),
+    ('''    customProxies,
+    customProxyNames,
+    customNodeGroup,
+  };''', '''    customProxies,
+    customProxyNames,
+    customNodeGroup,
+    resolveCustomDialers,
+  };'''),
+    ('''  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
+  newConfig['proxy-groups'] = [''', "  newConfig['proxy-groups'] = ["),
+    ("  newConfig['rule-providers'] = finalRuleProviders;", '''  resolveCustomDialers(newConfig['proxy-groups']);
+  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
+  newConfig['rule-providers'] = finalRuleProviders;'''),
 ]
 
 
@@ -545,6 +575,12 @@ def patch_node_cleanup(text, path):
     if 'const strippedName = toMatchableName(originalName);' not in text and 'function reservedPolicyNames()' not in text:
         raise RuntimeError(f'{path}: unsupported node cleanup normalization')
     for before, after in NODE_CLEANUP_REPLACEMENTS:
+        # Contraction replacement: old anchor includes the shorter new anchor.
+        if after in before and before != after and before in text:
+            if text.count(before) != 1:
+                raise RuntimeError(f'{path}: duplicate old node cleanup anchor: {before[:70]}')
+            text = text.replace(before, after, 1)
+            continue
         if text.count(after) == 1 and before not in text:
             continue
         # Some original strings are substrings of the new replacement, so a

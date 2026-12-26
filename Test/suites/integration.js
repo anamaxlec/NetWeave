@@ -388,6 +388,50 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assertEqual(relay['dialer-proxy'], proxy.name);
     verifyOutputInvariants(h, api, out, '自建清理碰撞');
   });
+  h.test('自建中转优先保留明确存在的普通策略组或内置出口', () => {
+    const customApi = loadScript(scriptFile, (code) =>
+      code.replace(
+        'const customProxyConfigs = [];',
+        `const customProxyConfigs = [
+        { name: '自建香港选择', type: 'ss', server: 'custom-group.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港' },
+        { name: '自建直连选择', type: 'ss', server: 'custom-direct.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': 'DIRECT' },
+      ];`,
+      ),
+    );
+    const cfg = fx.minimalSubscription();
+    const raw = cfg.proxies[0];
+    cfg.proxies.push(
+      { ...raw, name: '香港', server: 'group-alias.example.com' },
+      { ...raw, name: 'DIRECT', server: 'direct-alias.example.com' },
+    );
+    const out = withOptions(customApi, { 过滤非地区节点: false }, () => customApi.main(cfg));
+    h.assert(groupByName(out['proxy-groups'], '香港'));
+    h.assertEqual(out.proxies.find((p) => p.server === 'custom-group.example.com')['dialer-proxy'], '香港');
+    h.assertEqual(out.proxies.find((p) => p.server === 'custom-direct.example.com')['dialer-proxy'], 'DIRECT');
+    const disabled = withOptions(customApi, { 香港: false, 过滤非地区节点: false }, () => customApi.main(cfg));
+    h.assert(!groupByName(disabled['proxy-groups'], '香港'));
+    h.assertEqual(
+      disabled.proxies.find((p) => p.server === 'custom-group.example.com')['dialer-proxy'],
+      disabled.proxies.find((p) => p.server === 'group-alias.example.com').name,
+    );
+  });
+  if (script.meta.smart) {
+    h.test('Concord保留旧Smart同名订阅节点中转迁移', () => {
+      const customApi = loadScript(scriptFile, (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [{ name: '自建引用Smart', type: 'ss', server: 'smart-custom.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '智能选择' }];`,
+        ),
+      );
+      const cfg = fx.minimalSubscription();
+      cfg.proxies.push({ ...cfg.proxies[0], name: '智能选择', server: 'smart-subscription.example.com' });
+      const out = withOptions(customApi, { 过滤非地区节点: false, 智能选择: true }, () => customApi.main(cfg));
+      h.assertEqual(
+        out.proxies.find((p) => p.server === 'smart-custom.example.com')['dialer-proxy'],
+        out.proxies.find((p) => p.server === 'smart-subscription.example.com').name,
+      );
+    });
+  }
   h.test('节点名含零宽字符：输出前剥离，地区/过滤/dialer-proxy 均正常', () => {
     const zw = fx.withInvisibleChars;
     const out = api.main(fx.invisibleCharsSubscription());

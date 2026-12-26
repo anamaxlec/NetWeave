@@ -2,6 +2,7 @@
 import re
 import sys
 import unittest
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,7 @@ from preserve_upstream_compat import (
     remove_bilibili_pcdn_blocks,
     patch_low_rate_token,
     patch_node_cleanup, NODE_CLEANUP_REPLACEMENTS, NODE_CLEANUP_HELPER,
+    patch_concord_smart_group_name, SMART_GROUP_NAME_GUARD,
     UPSTREAM_LOW_RATE_FRAGMENT,
     NETWEAVE_LOW_RATE_FRAGMENT,
 )
@@ -43,6 +45,25 @@ class NetWeavePatchTests(unittest.TestCase):
             self.assertEqual(patch_node_cleanup(upstream, path), current)
             with self.assertRaises(RuntimeError):
                 patch_node_cleanup(upstream.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
+
+    def test_fresh_concord_cleanup_then_smart_guard_replay(self):
+        for name in ('concordScript.js', 'concordScriptLite.js'):
+            current = (ROOT / 'Script' / name).read_text(encoding='utf-8')
+            before = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1)
+            for old, new in reversed(NODE_CLEANUP_REPLACEMENTS):
+                before = before.replace(new, old, 1)
+            # Reconstruct original upstream shape with both downstream guards absent.
+            self.assertIn(SMART_GROUP_NAME_GUARD, before)
+            before = before.replace(SMART_GROUP_NAME_GUARD, '', 1).replace(
+                '  reserveSmartGroupName(filteredProxies, customProxies, customProxyNames);\n', '', 1)
+            self.assertNotIn('function reserveSmartGroupName(', before)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / name
+                path.write_text(patch_node_cleanup(before, path), encoding='utf-8')
+                patch_concord_smart_group_name(path)
+                self.assertEqual(path.read_text(encoding='utf-8'), current)
+                patch_concord_smart_group_name(path)
+                self.assertEqual(path.read_text(encoding='utf-8'), current)
 
     def test_low_rate_token_replay_and_static_boundary(self):
         self.assertEqual(patch_low_rate_token(UPSTREAM_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
@@ -255,6 +276,19 @@ class NetWeavePatchTests(unittest.TestCase):
                 corrected = patch_static_text(displaced, path)
                 self.assertEqual(corrected, first)
                 self.assertEqual(patch_static_text(corrected, path), corrected)
+
+    def test_fresh_bt_static_insert_before_openai_priority_block(self):
+        from preserve_bt import patch_static_text, BT_RULES
+        from preserve_meta_routing import patch_full_static
+        path = Path('Config/mihomoConfig.yaml')
+        current = (ROOT / path).read_text(encoding='utf-8')
+        rule_block = "  # BT / DHT 下载（默认直连；进程识别取决于内核环境）\n"
+        rule_block += "".join(f"  - {rule}\n" for rule in BT_RULES) + "\n"
+        self.assertIn(rule_block, current)
+        fresh = current.replace(rule_block, '', 1)
+        restored = patch_static_text(fresh, path)
+        self.assertEqual(restored, current)
+        self.assertEqual(patch_full_static(restored), restored)
 
     def test_js_domain_provider_base_accepts_both_known_upstream_names(self):
         path = Path('Script/Script.js')
