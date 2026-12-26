@@ -1,10 +1,8 @@
 /**
- * NetWeave - mihomo配置覆写脚本（精简版）
- * 维护：anamaxlec
- * 原作者：AIsouler
- * 项目仓库：https://github.com/anamaxlec/NetWeave
- * 脚本链接：https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Script/Script.js
- * 上游项目：https://github.com/AIsouler/MyClash
+ * mihomo配置覆写脚本（精简版）
+ * 作者：AIsouler
+ * 源仓库：https://github.com/AIsouler/MyClash
+ * 脚本链接：https://raw.githubusercontent.com/AIsouler/MyClash/main/Script/mihomoScriptLite.js
  * 友情推荐，非常好用、省电且内存占用低的代理软件：https://github.com/appshubcc/Bettbox
  */
 
@@ -24,33 +22,31 @@ const ruleOptionsEnable = {
   自动选择: true, // 是否启用自动选择策略组
 
   // 以下为分流策略配置
-  BT: true, // BT / DHT 下载流量（默认直连）
   Google: true, // Google服务
   AI: true, // 国外AI服务
   Telegram: true, // Telegram通讯软件
-  Nintendo: true, // 任天堂游戏平台
   Steam: true, // Steam游戏平台
   AdBlock: true, // 广告拦截
 
-  // 地区策略组
-  香港: true, // 香港地区策略组
-  日本: true, // 日本地区策略组
-  美国: true, // 美国地区策略组
-  新加坡: true, // 新加坡地区策略组
-  台湾: true, // 台湾地区策略组
+  // 节点策略组
+  香港: true, // 香港节点策略组
+  日本: true, // 日本节点策略组
+  美国: true, // 美国节点策略组
+  新加坡: true, // 新加坡节点策略组
+  台湾: true, // 台湾节点策略组
+  低倍率节点: true, // 低倍率节点策略组
+  高倍率节点: true, // 高倍率节点策略组
+  家宽节点: true, // 家宽节点策略组
 
   // 以下为非分流策略配置
-  优先机场DNS: false, // 优先使用订阅原始 DNS 解析代理节点
   极简国内外分流模式: false, // 是否启用极简国内外分流模式
-  生成地区自动选择组: true, // 是否为各节点组生成“名称-自动选择”组
-  隐藏地区手动选择组: false, // 是否隐藏各节点组的手动选择组及“直连”组
-  生成高低倍率组: true, // 是否生成低倍率/高倍率节点组
-  生成家宽节点组: true, // 是否生成家宽（住宅/原生 IP）节点组
+  生成地区自动选择组: true, // 是否为各节点策略组生成“名称-自动选择”组
+  隐藏地区手动选择组: false, // 是否隐藏各节点策略组的手动选择组及“直连”组
   分流组添加所有节点: false, // 是否为各分流组添加全部节点（拒绝类分流组除外）
   过滤低倍率节点: false, // 是否过滤低倍率节点
   过滤高倍率节点: false, // 是否过滤高倍率节点
   过滤非地区节点: true, // 是否过滤非地区的信息节点（命中排除正则的节点）
-  屏蔽代理QUIC流量: true, // 是否屏蔽非国内目标的 QUIC 流量
+  屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
   链式代理: false, // 是否启用链式代理（自定义节点作为落地节点，经“链式中转”策略组中转）
@@ -63,6 +59,7 @@ const prefixRules = [
   'RULE-SET,private_ip,DIRECT,no-resolve',
 
   // 国内直连
+  'RULE-SET,geolocation-cn,直连',
   'RULE-SET,games_cn,直连', // 已包含 steam 下载域名
   'RULE-SET,games_download_cn,直连',
   'RULE-SET,synology,直连',
@@ -103,26 +100,7 @@ const excludeFilter =
 
 // 屏蔽代理QUIC流量
 const blockForeignQuicRules = [
-  'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,geolocation-cn),(RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
-];
-
-// FCM real-IP 显式兜底；googlefcm rule-set 负责动态覆盖。
-const fcmRealIpFallback = [
-  'mtalk.google.com',
-  'mtalk4.google.com',
-  'mtalk-dev.google.com',
-  'mtalk-staging.google.com',
-  'alt1-mtalk.google.com',
-  'alt2-mtalk.google.com',
-  'alt3-mtalk.google.com',
-  'alt4-mtalk.google.com',
-  'alt5-mtalk.google.com',
-  'alt6-mtalk.google.com',
-  'alt7-mtalk.google.com',
-  'alt8-mtalk.google.com',
-  'android.apis.google.com',
-  'device-provisioning.googleapis.com',
-  'firebaseinstallations.googleapis.com',
+  'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
 ];
 
 // 直连节点
@@ -159,22 +137,29 @@ const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/
 // 规则集 URL 公共前缀
 const ruleSetBaseUrl = 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/';
 
-// 定义地区策略组
-const regionDefinitions = [
+// 定义节点策略组（地区 / 倍率 / 家宽）
+const lowRateGroupName = '低倍率节点';
+const highRateGroupName = '高倍率节点';
+const homeGroupName = '家宽节点';
+
+const nodeGroupDefinitions = [
   {
     name: '香港',
+    type: 'region',
     flag: '🇭🇰',
     regex: /🇭🇰|香港|(?<![A-Za-z])HKG?(?![A-Za-z])|hong\s*kong/i,
     icon: `${iconBaseUrl}HongKong.svg`,
   },
   {
     name: '日本',
+    type: 'region',
     flag: '🇯🇵',
     regex: /🇯🇵|日本|东京|大阪|京都|(?<![A-Za-z])JPN?(?![A-Za-z])|japan/i,
     icon: `${iconBaseUrl}Japan.svg`,
   },
   {
     name: '美国',
+    type: 'region',
     flag: '🇺🇸',
     regex:
       /🇺🇸|美国|纽约|洛杉矶|旧金山|芝加哥|休斯顿|迈阿密|西雅图|波士顿|华盛顿|拉斯维加斯|圣何塞|(?<![A-Za-z])USA?(?![A-Za-z])|america|united\s*states/i,
@@ -182,50 +167,41 @@ const regionDefinitions = [
   },
   {
     name: '新加坡',
+    type: 'region',
     flag: '🇸🇬',
     regex: /🇸🇬|新加坡|狮城|(?<![A-Za-z])SGP?(?![A-Za-z])|singapore/i,
     icon: `${iconBaseUrl}Singapore.svg`,
   },
   {
     name: '台湾',
+    type: 'region',
     flag: '🇹🇼',
     regex: /🇹🇼|台湾|台北|高雄|(?<![A-Za-z])TWN?(?![A-Za-z])|taiwan/i,
     icon: `${iconBaseUrl}Taiwan.svg`,
   },
-];
 
-// 定义倍率策略组
-const lowRateGroupName = '低倍率节点';
-const highRateGroupName = '高倍率节点';
-
-const rateNodeGroupDefinitions = [
   {
     name: lowRateGroupName,
+    type: 'rate',
     regex:
-      /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd}))|^(?!.*(?:客户端|软件)).*下载|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
+      /^(?!.*(?:剩|期)).*(?:(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?!\.))|^(?!.*(?:客户端|软件)).*下载|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/i,
     icon: `${iconBaseUrl}Available.svg`,
   },
   {
     name: highRateGroupName,
+    type: 'rate',
     regex:
       /(?:[*×✕✖⨯⨉x](?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?)|(?:(?<![\d.])(?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?(?:倍|[*×✕✖⨯⨉x]))/i,
     icon: `${iconBaseUrl}Airport.svg`,
   },
-];
 
-// 定义家宽（住宅/原生 IP）节点策略组
-const homeGroupName = '家宽节点';
-
-const homeNodeGroupDefinitions = [
   {
     name: homeGroupName,
+    type: 'home',
     regex: /家宽|住宅|原生\s*IP|家庭宽带|\bISP\b|\bRES\b|residential/i,
     icon: `${iconBaseUrl}Home.svg`,
   },
 ];
-
-// 全部策略组定义（地区 + 倍率 + 家宽），统一用于节点匹配与归类
-const allNodeGroupDefinitions = [...regionDefinitions, ...rateNodeGroupDefinitions, ...homeNodeGroupDefinitions];
 
 // Rule Providers 通用配置
 const domainRuleProviderBase = {
@@ -308,13 +284,6 @@ const baseRuleProviders = {
 
   // --- 代理规则集 ---
 
-  googlefcm: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/googlefcm.mrs`,
-    path: './ruleset/googlefcm.mrs',
-    'path-in-bundle': 'geo/geosite/googlefcm.mrs',
-  },
-
   'geolocation-!cn': {
     ...domainRuleProviderBase,
     url: `${ruleSetBaseUrl}geosite/geolocation-!cn.mrs`,
@@ -380,39 +349,16 @@ const baseGroups = [
   },
 ];
 
-// 仅用于在Bettbox上显示图形化界面
-const regionServiceConfigs = regionDefinitions.map((region) => ({
-  name: region.name,
-  icon: region.icon,
-  isRegionGroup: true,
+// 仅用于在 Bettbox 上显示图形化界面（地区 / 低倍率 / 高倍率 / 家宽节点策略组）
+const nodeServiceConfigs = nodeGroupDefinitions.map((nodeGroupDef) => ({
+  name: nodeGroupDef.name,
+  icon: nodeGroupDef.icon,
+  isNodeGroup: true,
 }));
 
-// 定义策略组配置（基础策略组 + 分流策略组 + 地区策略组）
+// 定义策略组配置（基础策略组 + 分流策略组 + 节点策略组）
 const serviceConfigs = [
   ...baseGroups,
-  {
-    name: 'BT',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    rules: [
-      'DOMAIN,dht.transmissionbt.com,BT',
-      'DOMAIN,router.bittorrent.com,BT',
-      'DOMAIN,router.utorrent.com,BT',
-      'DOMAIN,dht.libtorrent.org,BT',
-      'PROCESS-NAME,Transmission,BT',
-      'PROCESS-NAME,transmission-daemon,BT',
-      'PROCESS-NAME,transmission-qt,BT',
-      'PROCESS-NAME,transmission-qt.exe,BT',
-      'PROCESS-NAME,qbittorrent,BT',
-      'PROCESS-NAME,qBittorrent,BT',
-      'PROCESS-NAME,qbittorrent.exe,BT',
-      'PROCESS-NAME,qbittorrent-nox,BT',
-      'PROCESS-NAME,BitTorrent.exe,BT',
-      'PROCESS-NAME,org.proninyaroslav.libretorrent,BT',
-      'PROCESS-NAME,com.delphicoder.flud,BT',
-    ],
-  },
   {
     name: 'Google',
     baseOption: selectBaseOption,
@@ -476,20 +422,6 @@ const serviceConfigs = [
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
   },
   {
-    name: 'Nintendo',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      nintendo: {
-        ...domainRuleProviderBase,
-        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',
-        path: './ruleset/nintendo.mrs',
-      },
-    },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',
-    rules: ['RULE-SET,nintendo,Nintendo'],
-  },
-  {
     name: 'Steam',
     baseOption: selectBaseOption,
     direct: true,
@@ -525,30 +457,16 @@ const serviceConfigs = [
       },
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
-    rules: [
-      'DOMAIN-SUFFIX,mcdn.bilivideo.com,DIRECT',
-      'DOMAIN-SUFFIX,mcdn.bilivideo.cn,DIRECT',
-      'DOMAIN-SUFFIX,edge.mountaintoys.cn,DIRECT',
-      'DOMAIN-SUFFIX,h2.smtcdns.net,DIRECT',
-      'RULE-SET,category-ads,AdBlock',
-    ],
+    rules: ['RULE-SET,category-ads,AdBlock'],
   },
-  ...regionServiceConfigs,
+  ...nodeServiceConfigs,
 ];
 
 /**
  * 适配 Bettbox 策略组开关
- * 声明哪些开关属于策略组：基础策略组 + 全部分流策略组 + 地区策略组。
+ * 声明哪些开关属于策略组：基础策略组 + 全部分流策略组 + 节点策略组（地区 / 低倍率 / 高倍率 / 家宽）。
  */
 Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);
-
-// NetWeave：按分流组独立展开节点；Bettbox 在执行脚本后读取这些布尔开关。
-const serviceNodeOptionName = (name) => `${name}添加所有节点`;
-for (const svc of serviceConfigs) {
-  if (!svc.includeAll && !svc.reject) {
-    ruleOptionsEnable[serviceNodeOptionName(svc.name)] = false;
-  }
-}
 
 // ---节点过滤、重命名及验证---
 
@@ -558,12 +476,12 @@ for (const svc of serviceConfigs) {
  * 刻意排除两类「有语义」的字符，避免误伤：
  * - U+200C / U+200D（ZWNJ / ZWJ）：参与连字与 emoji 组合，删掉会改变字形；
  * - U+FE00–U+FE0F 及 U+E0100–U+E01EF（变体选择符）：控制 emoji 呈现方式。
- * 其余零宽/不可见字符不含任何语义，只用于干扰匹配，可安全忽略。
+ * 其余零宽/不可见字符不含任何语义，只用于干扰匹配，匹配与输出节点名时均会剥离。
  */
 const invisibleCharsRegex = /[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u115F\u1160\u3164\uFFA0]/g;
 
 /**
- * 取节点名「可用于匹配」的形式：剥离零宽/不可见字符
+ * 剥离节点名中的零宽/不可见字符：用于正则匹配，也用于输出前标准化节点名
  *
  * @param {string} name 节点原始名称（非字符串原样返回）
  */
@@ -577,7 +495,7 @@ function toMatchableName(name) {
 const nodeGroupMatchCache = new Map();
 
 /**
- * 获取节点名命中的节点组定义列表（带缓存）
+ * 获取节点名命中的节点策略组定义列表（带缓存）
  *
  * @param {string} proxyName 节点名称
  */
@@ -587,7 +505,7 @@ function getMatchedNodeGroups(proxyName) {
   }
 
   const matchableName = toMatchableName(proxyName);
-  const matchedNodeGroups = allNodeGroupDefinitions.filter((nodeGroupDef) => nodeGroupDef.regex.test(matchableName));
+  const matchedNodeGroups = nodeGroupDefinitions.filter((nodeGroupDef) => nodeGroupDef.regex.test(matchableName));
   nodeGroupMatchCache.set(proxyName, matchedNodeGroups);
 
   return matchedNodeGroups;
@@ -597,16 +515,19 @@ function getMatchedNodeGroups(proxyName) {
 const flagRegex = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
 
 /**
- * 标准化节点名称：补全地区国旗、折叠多余空格，并预缓存匹配结果
+ * 标准化节点名称：剥离零宽/不可见字符、补全地区国旗、折叠多余空格，并预缓存匹配结果
+ * 剥离后为空白（如名称仅含零宽/不可见字符）时保留原名兜底，避免空节点名进入配置
  *
  * @param {object} proxy 代理节点配置对象（需含 name 字段）
  */
 function normalizeProxyName(proxy) {
   const originalName = proxy.name;
+  const strippedName = toMatchableName(originalName);
+  if (!strippedName.trim()) return proxy;
 
-  const flag = originalName.match(flagRegex)?.[0];
+  const flag = strippedName.match(flagRegex)?.[0];
 
-  const nameWithoutFlag = (flag ? originalName.replace(flag, '') : originalName).replace(/\s+/g, ' ').trim();
+  const nameWithoutFlag = (flag ? strippedName.replace(flag, '') : strippedName).replace(/\s+/g, ' ').trim();
 
   const matchedNodeGroups = getMatchedNodeGroups(originalName);
 
@@ -688,7 +609,7 @@ function filterAndNormalizeProxies(config) {
 
     if (!filterNonRegionProxiesEnabled) return true;
 
-    const isRegionProxy = matchedNodeGroups.some((nodeGroupDef) => regionDefinitions.includes(nodeGroupDef));
+    const isRegionProxy = matchedNodeGroups.some((nodeGroupDef) => nodeGroupDef.type === 'region');
 
     return isRegionProxy || !excludeFilter.test(matchableName);
   });
@@ -726,10 +647,10 @@ function filterAndNormalizeProxies(config) {
   return filteredProxies;
 }
 
-// ---构建节点组（地区/倍率/家宽/其他）---
+// ---构建节点策略组（地区/倍率/家宽/其他）---
 
 /**
- * 构建节点组（地区/倍率/家宽/其他），可附带“名称-自动选择”组
+ * 构建单个节点策略组（地区/倍率/家宽/其他），可附带“名称-自动选择”组
  *
  * @param {string} name 策略组名称
  * @param {string} icon 策略组图标 URL
@@ -768,31 +689,21 @@ function createNodeGroup(name, icon, proxies) {
 }
 
 /**
- * 将节点按地区/倍率/家宽归类，构建对应节点组与“其他节点”组
+ * 将节点按地区/倍率/家宽归类，构建对应节点策略组与“其他节点”组
  *
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
  * @param {object[]} customProxies 标准化后的自定义节点列表
  */
 function buildNodeGroups(filteredProxies, customProxies) {
-  const generateRateGroupEnabled = ruleOptionsEnable.生成高低倍率组;
-  const generateHomeGroupEnabled = ruleOptionsEnable.生成家宽节点组;
+  const isNodeGroupEnabled = (nodeGroupDef) => Boolean(ruleOptionsEnable[nodeGroupDef.name]);
 
-  // 开关统一按真值语义：缺省/未定义视为关闭，与分流组开关保持一致
-  const isRegionEnabled = (nodeGroupDef) => Boolean(ruleOptionsEnable[nodeGroupDef.name]);
-  const isNodeGroupEnabled = (nodeGroupDef) =>
-    regionDefinitions.includes(nodeGroupDef)
-      ? isRegionEnabled(nodeGroupDef)
-      : rateNodeGroupDefinitions.includes(nodeGroupDef)
-        ? generateRateGroupEnabled
-        : generateHomeGroupEnabled;
-
-  const proxyNamesByNodeGroup = Object.fromEntries(allNodeGroupDefinitions.map(({ name }) => [name, []]));
+  const proxyNamesByNodeGroup = Object.fromEntries(nodeGroupDefinitions.map(({ name }) => [name, []]));
   const otherProxyNames = [];
 
   for (const proxy of [...filteredProxies, ...customProxies]) {
     const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
     const isRegionProxy = matchedNodeGroups.some(
-      (nodeGroupDef) => regionDefinitions.includes(nodeGroupDef) && isRegionEnabled(nodeGroupDef),
+      (nodeGroupDef) => nodeGroupDef.type === 'region' && isNodeGroupEnabled(nodeGroupDef),
     );
 
     for (const nodeGroupDef of matchedNodeGroups) {
@@ -804,7 +715,7 @@ function buildNodeGroups(filteredProxies, customProxies) {
     }
   }
 
-  const generatedNodeGroups = allNodeGroupDefinitions
+  const generatedNodeGroups = nodeGroupDefinitions
     .filter((nodeGroupDef) => proxyNamesByNodeGroup[nodeGroupDef.name].length > 0 && isNodeGroupEnabled(nodeGroupDef))
     .flatMap((nodeGroupDef) =>
       createNodeGroup(nodeGroupDef.name, nodeGroupDef.icon, proxyNamesByNodeGroup[nodeGroupDef.name]),
@@ -875,6 +786,63 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
 // ---构建基础策略组和分流策略组---
 
 /**
+ * 构建极简国内外分流模式下的基础策略组与 GLOBAL（默认代理、自动选择、直连）
+ *
+ * @param {string[]} allProxyNames 全部订阅节点与自定义节点名称列表
+ * @param {string[]} customNodeGroupNames 自定义节点策略组名称列表
+ * @param {object|null} chainGroup 链式中转策略组（未启用链式代理时为 null）
+ */
+function buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chainGroup) {
+  const autoSelectGroupEnabled = ruleOptionsEnable.自动选择;
+
+  const defaultGroup = {
+    ...selectBaseOption,
+    name: '默认代理',
+    proxies: [...allProxyNames, ...(autoSelectGroupEnabled ? ['自动选择'] : [])],
+    icon: `${iconBaseUrl}Proxy.svg`,
+  };
+
+  const autoSelectGroup = {
+    ...urlTestBaseOption,
+    name: '自动选择',
+    proxies: allProxyNames,
+    hidden: true,
+  };
+
+  const directGroup = {
+    ...selectBaseOption,
+    name: '直连',
+    proxies: directProxies.map((p) => p.name),
+    icon: `${iconBaseUrl}China.svg`,
+    hidden: true,
+  };
+
+  const globalGroup = {
+    ...selectBaseOption,
+    name: 'GLOBAL',
+    proxies: [
+      defaultGroup.name,
+      ...customNodeGroupNames,
+      ...(chainGroup ? [chainGroup.name] : []),
+      ...(autoSelectGroupEnabled ? [autoSelectGroup.name] : []),
+      directGroup.name,
+    ],
+    icon: `${iconBaseUrl}Global.svg`,
+  };
+
+  return {
+    globalGroup,
+    functionalGroups: [defaultGroup, ...(autoSelectGroupEnabled ? [autoSelectGroup] : [])],
+    functionalRules: [],
+    functionalIpRules: [],
+    priorityRules: [],
+    finalRuleProviders: { ...baseRuleProviders },
+    chainGroup,
+    directGroup,
+  };
+}
+
+/**
  * 构建基础/分流策略组与默认代理、漏网之鱼、直连、GLOBAL 等策略组（链式代理时含“链式中转”），并汇总分流规则与规则集
  *
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
@@ -883,22 +851,11 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
  */
 function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo) {
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
-  const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
   const chainEnabled = ruleOptionsEnable.链式代理;
-  const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
 
-  const functionalGroups = [];
-  const functionalRules = [];
-  const functionalIpRules = [];
-  const priorityRules = [];
-  const finalRuleProviders = { ...baseRuleProviders };
-
-  const serviceGroupConfigs = serviceConfigs.filter((svc) => !svc.isRegionGroup);
   const { customProxyNames = [], customNodeGroup = null } = customInfo || {};
   const filteredProxyNames = filteredProxies.map((p) => p.name);
   const allProxyNames = [...filteredProxyNames, ...customProxyNames];
-  const selectNodeGroupNames = generatedNodeGroups.filter((g) => g.type === 'select').map((g) => g.name);
-  const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
   const customNodeGroupNames = customNodeGroup ? [customNodeGroup.name] : [];
 
   const chainGroup =
@@ -912,54 +869,20 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
       : null;
 
   if (minimalModeEnabled) {
-    const autoSelectGroupEnabled = ruleOptionsEnable.自动选择;
-
-    const defaultGroup = {
-      ...selectBaseOption,
-      name: '默认代理',
-      proxies: [...allProxyNames, ...(autoSelectGroupEnabled ? ['自动选择'] : [])],
-      icon: `${iconBaseUrl}Proxy.svg`,
-    };
-
-    const autoSelectGroup = {
-      ...urlTestBaseOption,
-      name: '自动选择',
-      proxies: allProxyNames,
-      hidden: true,
-    };
-
-    const directGroup = {
-      ...selectBaseOption,
-      name: '直连',
-      proxies: [...directProxies.map((p) => p.name)],
-      icon: `${iconBaseUrl}China.svg`,
-      hidden: true,
-    };
-
-    const globalGroup = {
-      ...selectBaseOption,
-      name: 'GLOBAL',
-      proxies: [
-        '默认代理',
-        ...customNodeGroupNames,
-        ...(chainGroup ? [chainGroup.name] : []),
-        ...(autoSelectGroupEnabled ? [autoSelectGroup.name] : []),
-        '直连',
-      ],
-      icon: `${iconBaseUrl}Global.svg`,
-    };
-
-    return {
-      globalGroup,
-      functionalGroups: [defaultGroup, ...(autoSelectGroupEnabled ? [autoSelectGroup] : [])],
-      functionalRules: [],
-      functionalIpRules: [],
-      priorityRules: [],
-      finalRuleProviders,
-      chainGroup,
-      directGroup,
-    };
+    return buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chainGroup);
   }
+
+  const selectNodeGroupNames = generatedNodeGroups.filter((g) => g.type === 'select').map((g) => g.name);
+  const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
+  const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
+  const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
+
+  const functionalGroups = [];
+  const functionalRules = [];
+  const functionalIpRules = [];
+  const priorityRules = [];
+  const finalRuleProviders = { ...baseRuleProviders };
+  const serviceGroupConfigs = serviceConfigs.filter((svc) => !svc.isNodeGroup);
 
   functionalGroups.push({
     ...selectBaseOption,
@@ -975,7 +898,6 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     functionalIpRules.push(...(svc.ipRules || []));
     Object.assign(finalRuleProviders, svc.providers || {});
 
-    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];
     const functionalGroupProxies = svc.includeAll
       ? [...allProxyNames]
       : svc.reject
@@ -985,7 +907,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
             ...customNodeGroupNames,
             ...baseGroupNames,
             ...selectNodeGroupNames,
-            ...(addAllNodes ? allProxyNames : []),
+            ...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),
             ...(svc.direct ? ['直连'] : []),
           ];
 
@@ -1391,8 +1313,8 @@ const commonDnsKeywords = [
 // 国内外 DNS 定义
 const chinaDns = ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT'];
 const foreignDns = ['1.1.1.1#默认代理', 'https://dns.google/dns-query#默认代理'];
-const defaultDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
-const proxyServerDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
+const defaultDns = ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
+const proxyServerDns = ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://doh.pub/dns-query#DIRECT'];
 
 /**
  * 构建分流组域名规则集的 DNS 策略：将 foreignDns 的代理后缀替换为对应分流组，
@@ -1402,7 +1324,7 @@ const proxyServerDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.1
 function buildRuleSetDnsPolicy() {
   if (ruleOptionsEnable.极简国内外分流模式) return {};
 
-  const foreignDnsWithoutSuffix = foreignDns.map((dns) => stripDnsSuffix(dns));
+  const foreignDnsWithoutSuffix = normalizeDnsList(foreignDns);
   const ruleSetDnsPolicy = {};
 
   for (const svc of serviceConfigs) {
@@ -1416,8 +1338,6 @@ function buildRuleSetDnsPolicy() {
 
   return ruleSetDnsPolicy;
 }
-
-const chinaDohDNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
 
 /**
  * hosts 匹配优先级：精确 > +. > . > *（同级按出现顺序）
@@ -1823,6 +1743,17 @@ function toNonEmptyList(raw) {
 }
 
 /**
+ * 归一化 DNS 字段：统一单值与数组为列表，剥离 #策略组后缀并剔除空项
+ *
+ * @param {string|string[]|null|undefined} dnsValue DNS 字段原始值（单个、数组或空值）
+ */
+function normalizeDnsList(dnsValue) {
+  return toNonEmptyList(dnsValue)
+    .map(stripDnsSuffix)
+    .filter((dns) => dns.length > 0);
+}
+
+/**
  * 解析 DNS 地址的 host 与端口，兼容 scheme / userinfo / 方括号 IPv6 / 端口 / 路径 / 查询，
  * 并忽略 #策略组后缀；未写端口时统一按 53 处理
  *
@@ -1927,9 +1858,9 @@ function isLocalListenTarget(target, listen) {
 }
 
 /**
- * 判断 policy 条目的 DNS 配置是否「有且仅有一条且指向本地 listen 监听」，用于 hosts 改写判定
+ * 判断 DNS 字段是否「有且仅有一条非空配置且指向本地 listen 监听」，用于 hosts 改写判定
  *
- * @param {string|string[]|null|undefined} dnsValue policy 条目的 DNS 配置（单个或列表）
+ * @param {string|string[]|null|undefined} dnsValue 待判断的 DNS 字段原始值（单个或列表）
  * @param {{ host: string, port: string }} listen parseListenValue 解析出的本地监听地址
  */
 function isSingleLocalListenDns(dnsValue, listen) {
@@ -1941,12 +1872,11 @@ function isSingleLocalListenDns(dnsValue, listen) {
 
 /**
  * 判断 DNS 是否应被过滤：system、本地回环地址、指向本地监听、常见公共 DNS
- * listen 为 parseListenValue 的解析结果
  *
  * @param {string} dns 待判断的 DNS 地址
  * @param {{ host: string, port: string }} listen parseListenValue 解析出的本地监听地址
  */
-function isCommonDns(dns, listen) {
+function shouldFilterDns(dns, listen) {
   const value = String(dns ?? '')
     .trim()
     .toLowerCase();
@@ -1963,46 +1893,17 @@ function isCommonDns(dns, listen) {
 }
 
 /**
- * 机场 DNS 兼容：只为订阅节点的域名保留机场原始解析器。
- * proxy-server-nameserver-policy 允许按节点域名指定入口；不覆盖普通网站 DNS。
- * DNS 连接参数（#DIRECT / #RULES / #ecs 等）保留原样。
+ * 收集节点域名集合：仅保留字符串 server，排除 IP 地址并统一转为小写
+ *
+ * @param {object[]} proxies 节点列表
  */
-function buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewriteByHosts) {
-  const policy = {};
-  const matchProxyDomain = createDomainMatcher(proxyDomains);
-  const originalPolicy = {
-    ...originalDnsConfig['nameserver-policy'],
-    ...originalDnsConfig['proxy-server-nameserver-policy'],
-  };
-
-  for (const [pattern, source] of Object.entries(originalPolicy)) {
-    if (!matchProxyDomain(pattern)) continue;
-    if (typeof source === 'string' && source.trim()) {
-      policy[pattern] = source;
-    } else if (Array.isArray(source)) {
-      const entries = source.filter((dns) => typeof dns === 'string' && dns.trim());
-      if (entries.length) policy[pattern] = entries;
-    }
-  }
-
-  const dnsList = (source) => {
-    const values = Array.isArray(source) ? source : typeof source === 'string' ? [source] : [];
-    return values.filter((dns) => typeof dns === 'string' && dns.trim());
-  };
-
-  // 如果机场使用指向本地 DNS listen 的占位解析器并已映射 hosts，
-  // 不要再次把该占位地址当成实际的节点 DNS。
-  const proxyDNS = shouldRewriteByHosts ? [] : dnsList(originalDnsConfig['proxy-server-nameserver']);
-  const fallback = proxyDNS.length ? proxyDNS : dnsList(originalDnsConfig.nameserver);
-  const patterns = Object.keys(policy);
-  if (fallback.length) {
-    for (const domain of proxyDomains) {
-      const matchesDomain = createDomainMatcher(new Set([domain]));
-      if (patterns.some((pattern) => matchesDomain(pattern))) continue;
-      policy[domain] = [...fallback];
-    }
-  }
-  return policy;
+function collectProxyDomains(proxies) {
+  return new Set(
+    proxies
+      .filter((proxy) => typeof proxy.server === 'string')
+      .map((proxy) => proxy.server.toLowerCase())
+      .filter((server) => !isIpAddress(server)),
+  );
 }
 
 /**
@@ -2019,60 +1920,41 @@ function buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewrit
 function buildDnsAndHostsConfig(config, filteredProxies) {
   const originalDnsConfig = config.dns || {};
   const listen = parseListenValue(originalDnsConfig['listen']);
-
   const proxyServerNameservers = toNonEmptyList(originalDnsConfig['proxy-server-nameserver']);
-
   const policyEntries = Object.entries({
     ...originalDnsConfig['nameserver-policy'],
     ...originalDnsConfig['proxy-server-nameserver-policy'],
   });
 
-  const originalProxyDomains = new Set(
-    filteredProxies
-      .filter((proxy) => typeof proxy.server === 'string')
-      .map((proxy) => proxy.server.toLowerCase())
-      .filter((server) => !isIpAddress(server)),
-  );
+  const originalProxyDomains = collectProxyDomains(filteredProxies);
   const isOriginalProxyDomain = createDomainMatcher(originalProxyDomains);
 
   const shouldRewriteByProxyNameserver = isSingleLocalListenDns(proxyServerNameservers, listen);
-
   const shouldRewriteByPolicy = policyEntries.some(
     ([domain, dns]) => isOriginalProxyDomain(domain) && isSingleLocalListenDns(dns, listen),
   );
-
   const shouldRewriteByHosts =
     proxyServerNameservers.length === 0 || shouldRewriteByProxyNameserver || shouldRewriteByPolicy;
 
-  const mappedProxies =
-    shouldRewriteByHosts || ruleOptionsEnable.优先机场DNS
-      ? applyHostsToProxies(filteredProxies, config.hosts)
-      : filteredProxies;
+  const mappedProxies = shouldRewriteByHosts ? applyHostsToProxies(filteredProxies, config.hosts) : filteredProxies;
 
-  const proxyDomains = new Set(
-    mappedProxies
-      .filter((proxy) => typeof proxy.server === 'string')
-      .map((proxy) => proxy.server.toLowerCase())
-      .filter((server) => !isIpAddress(server)),
-  );
-
+  const proxyDomains = collectProxyDomains(mappedProxies);
   const matchProxyDomain = createDomainMatcher(proxyDomains);
 
   const privateDns = [
     ...new Set(
-      [...toNonEmptyList(originalDnsConfig['nameserver']), ...proxyServerNameservers]
-        .map(stripDnsSuffix)
-        .filter((dns) => dns.length > 0 && !isCommonDns(dns, listen)),
+      [...normalizeDnsList(originalDnsConfig['nameserver']), ...normalizeDnsList(proxyServerNameservers)].filter(
+        (dns) => !shouldFilterDns(dns, listen),
+      ),
     ),
   ];
 
   const nodeDomainPolicies = {};
+
   for (const [domain, dns] of policyEntries) {
     if (!matchProxyDomain(domain) || dns == null) continue;
 
-    const dnsList = toNonEmptyList(dns)
-      .map(stripDnsSuffix)
-      .filter((item) => item.length > 0);
+    const dnsList = normalizeDnsList(dns);
     if (dnsList.length === 0 || dnsList.some((item) => isLocalListenTarget(parseDnsAddress(item), listen))) continue;
 
     nodeDomainPolicies[domain] = Array.isArray(dns) ? dnsList : dnsList[0];
@@ -2088,17 +1970,12 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
   }
 
   const matchedPolicyDomains = Object.keys(nodeDomainPolicies);
-  const proxyServerPolicy =
+  const allProxyDomainsCovered =
     proxyDomains.size === matchedPolicyDomains.length &&
-    matchedPolicyDomains.every((domain) => proxyDomains.has(domain.toLowerCase()))
-      ? simplifyDomainPolicy(nodeDomainPolicies)
-      : nodeDomainPolicies;
+    matchedPolicyDomains.every((domain) => proxyDomains.has(domain.toLowerCase()));
+  const proxyServerPolicy = allProxyDomainsCovered ? simplifyDomainPolicy(nodeDomainPolicies) : nodeDomainPolicies;
 
   const originalFakeIpFilter = toNonEmptyList(originalDnsConfig['fake-ip-filter']);
-  const effectiveProxyServerPolicy = ruleOptionsEnable.优先机场DNS
-    ? buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewriteByHosts)
-    : proxyServerPolicy;
-
   const proxyFakeIpFilter = originalFakeIpFilter.filter((pattern) => matchProxyDomain(pattern));
 
   const dns = {
@@ -2110,28 +1987,18 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
     'enhanced-mode': 'fake-ip',
     'fake-ip-range': '198.18.0.1/15',
     'fake-ip-range6': '2001:2::1/48',
-    // FCM 使用 googlefcm rule-set 动态覆盖，并保留 Google 官方域名作为显式兜底
-    'fake-ip-filter': [
-      'rule-set:private',
-      'rule-set:fakeip_filter',
-      'rule-set:cn',
-      'rule-set:geolocation-cn',
-      ...(ruleOptionsEnable.极简国内外分流模式 ? [] : ['rule-set:googlefcm']),
-      ...fcmRealIpFallback,
-      ...proxyFakeIpFilter,
-    ],
-    'default-nameserver': chinaDohDNS,
-    'proxy-server-nameserver': chinaDohDNS,
-    ...(Object.keys(effectiveProxyServerPolicy).length > 0 && {
-      'proxy-server-nameserver-policy': effectiveProxyServerPolicy,
+    'fake-ip-filter': ['rule-set:private', 'rule-set:fakeip_filter', 'rule-set:cn', ...proxyFakeIpFilter],
+    'default-nameserver': defaultDns,
+    'proxy-server-nameserver': proxyServerDns,
+    ...(Object.keys(proxyServerPolicy).length > 0 && {
+      'proxy-server-nameserver-policy': proxyServerPolicy,
     }),
     nameserver: foreignDns,
     'nameserver-policy': {
       '*': 'system',
       'rule-set:private': 'system',
       ...buildRuleSetDnsPolicy(),
-      'rule-set:cn': chinaDohDNS,
-      'rule-set:geolocation-cn': chinaDohDNS,
+      'rule-set:cn': chinaDns,
     },
     'direct-nameserver': chinaDns,
     'direct-nameserver-follow-policy': true,
@@ -2188,7 +2055,6 @@ function main(config) {
     ...(ruleOptionsEnable.屏蔽代理QUIC流量 ? blockForeignQuicRules : []),
     ...functionalRules,
     'RULE-SET,geolocation-!cn,默认代理',
-    'RULE-SET,geolocation-cn,直连',
     'RULE-SET,cn_ip,直连',
     'RULE-SET,private_ip,DIRECT',
     ...functionalIpRules,
