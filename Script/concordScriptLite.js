@@ -546,6 +546,36 @@ function getIpVersionPreference() {
   return null;
 }
 
+// NetWeave：节点名与当前配置的策略组、内置出口共用名称空间。
+function reservedPolicyNames() {
+  const names = new Set([
+    'GLOBAL',
+    '默认代理',
+    '直连',
+    'DIRECT',
+    'REJECT',
+    'REJECT-DROP',
+    'PASS',
+    '自建节点',
+    '链式落地',
+    '链式中转',
+    ...directProxies.map((proxy) => proxy.name),
+    ...serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name),
+  ]);
+  if (!ruleOptionsEnable.极简国内外分流模式) {
+    names.add('漏网之鱼');
+    for (const name of [
+      ...nodeGroupDefinitions.filter(({ name }) => ruleOptionsEnable[name]).map(({ name }) => name),
+      '其他节点',
+    ]) {
+      names.add(name);
+      names.add(`${name}-自动选择`);
+      names.add(`${name}-智能选择`);
+    }
+  }
+  return names;
+}
+
 /**
  * 过滤并标准化节点：剔除 direct/reject/rematch/dns 类型节点，按配置过滤低/高倍率节点与非地区信息节点，去重、修复 dialer-proxy 引用，空列表时抛错
  *
@@ -585,16 +615,37 @@ function filterAndNormalizeProxies(config) {
   const renameMap = new Map();
   const normalizedProxies = [];
   const uniqueNames = new Set();
+  const canonicalWinners = new Map();
+  const rawNames = new Set();
+  const reserved = reservedPolicyNames();
+  const candidates = filteredRawProxies.map((rawProxy) => ({
+    rawProxy,
+    normalized: normalizeProxyName(rawProxy),
+  }));
+  const naturalNames = new Set(candidates.map(({ normalized }) => normalized.name));
 
-  for (const rawProxy of filteredRawProxies) {
-    const normalized = normalizeProxyName(rawProxy);
-    if (normalized.name !== rawProxy.name) {
-      renameMap.set(rawProxy.name, normalized.name);
+  for (const { rawProxy, normalized } of candidates) {
+    if (rawNames.has(rawProxy.name)) continue;
+    rawNames.add(rawProxy.name);
+    const canonical = normalized.name;
+    const first = canonicalWinners.get(canonical);
+    const stripped = toMatchableName(rawProxy.name) !== rawProxy.name;
+    if (first && !stripped && !first.stripped) {
+      renameMap.set(rawProxy.name, first.name);
+      continue;
     }
-    if (!uniqueNames.has(normalized.name)) {
-      uniqueNames.add(normalized.name);
-      normalizedProxies.push(normalized);
+
+    let name = canonical;
+    if (first || reserved.has(name) || uniqueNames.has(name)) {
+      do {
+        name = `节点-${name}`;
+      } while (reserved.has(name) || uniqueNames.has(name) || naturalNames.has(name));
     }
+    if (!first) canonicalWinners.set(canonical, { name, stripped });
+    if (name !== rawProxy.name) renameMap.set(rawProxy.name, name);
+    uniqueNames.add(name);
+    nodeGroupMatchCache.set(name, getMatchedNodeGroups(rawProxy.name));
+    normalizedProxies.push(name === canonical ? normalized : { ...normalized, name });
   }
 
   const normalizedProxyNames = new Set(normalizedProxies.map((p) => p.name));

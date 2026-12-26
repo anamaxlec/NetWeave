@@ -358,10 +358,116 @@ def patch_low_rate_token(text):
     )
 
 
+# A distinct raw name can now collapse when upstream strips invisible characters.
+# Keep legacy first-wins dedup for other normalization collisions; allocate safe
+# unique names for the new collisions and reserve the generated group namespace.
+NODE_CLEANUP_OLD = '''  const renameMap = new Map();
+  const normalizedProxies = [];
+  const uniqueNames = new Set();
+
+  for (const rawProxy of filteredRawProxies) {
+    const normalized = normalizeProxyName(rawProxy);
+    if (normalized.name !== rawProxy.name) {
+      renameMap.set(rawProxy.name, normalized.name);
+    }
+    if (!uniqueNames.has(normalized.name)) {
+      uniqueNames.add(normalized.name);
+      normalizedProxies.push(normalized);
+    }
+  }
+'''
+NODE_CLEANUP_NEW = '''  const renameMap = new Map();
+  const normalizedProxies = [];
+  const uniqueNames = new Set();
+  const canonicalWinners = new Map();
+  const rawNames = new Set();
+  const reserved = reservedPolicyNames();
+  const candidates = filteredRawProxies.map((rawProxy) => ({
+    rawProxy,
+    normalized: normalizeProxyName(rawProxy),
+  }));
+  const naturalNames = new Set(candidates.map(({ normalized }) => normalized.name));
+
+  for (const { rawProxy, normalized } of candidates) {
+    if (rawNames.has(rawProxy.name)) continue;
+    rawNames.add(rawProxy.name);
+    const canonical = normalized.name;
+    const first = canonicalWinners.get(canonical);
+    const stripped = toMatchableName(rawProxy.name) !== rawProxy.name;
+    if (first && !stripped && !first.stripped) {
+      renameMap.set(rawProxy.name, first.name);
+      continue;
+    }
+
+    let name = canonical;
+    if (first || reserved.has(name) || uniqueNames.has(name)) {
+      do {
+        name = `节点-${name}`;
+      } while (reserved.has(name) || uniqueNames.has(name) || naturalNames.has(name));
+    }
+    if (!first) canonicalWinners.set(canonical, { name, stripped });
+    if (name !== rawProxy.name) renameMap.set(rawProxy.name, name);
+    uniqueNames.add(name);
+    nodeGroupMatchCache.set(name, getMatchedNodeGroups(rawProxy.name));
+    normalizedProxies.push(name === canonical ? normalized : { ...normalized, name });
+  }
+'''
+NODE_CLEANUP_HELPER = '''// NetWeave：节点名与当前配置的策略组、内置出口共用名称空间。
+function reservedPolicyNames() {
+  const names = new Set([
+    'GLOBAL',
+    '默认代理',
+    '直连',
+    'DIRECT',
+    'REJECT',
+    'REJECT-DROP',
+    'PASS',
+    '自建节点',
+    '链式落地',
+    '链式中转',
+    ...directProxies.map((proxy) => proxy.name),
+    ...serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name),
+  ]);
+  if (!ruleOptionsEnable.极简国内外分流模式) {
+    names.add('漏网之鱼');
+    for (const name of [
+      ...nodeGroupDefinitions.filter(({ name }) => ruleOptionsEnable[name]).map(({ name }) => name),
+      '其他节点',
+    ]) {
+      names.add(name);
+      names.add(`${name}-自动选择`);
+      names.add(`${name}-智能选择`);
+    }
+  }
+  return names;
+}
+'''
+def patch_node_cleanup(text, path):
+    if 'const nodeGroupDefinitions = [' not in text or 'const strippedName = toMatchableName(originalName);' not in text:
+        if NODE_CLEANUP_HELPER in text or NODE_CLEANUP_NEW in text:
+            raise RuntimeError(f'{path}: node cleanup layout changed')
+        return text
+    marker = 'function filterAndNormalizeProxies(config) {'
+    if NODE_CLEANUP_NEW not in text:
+        if text.count(NODE_CLEANUP_OLD) != 1 or text.count(marker) != 1 or NODE_CLEANUP_HELPER in text:
+            raise RuntimeError(f'{path}: node cleanup anchor missing or ambiguous')
+        text = text.replace(NODE_CLEANUP_OLD, NODE_CLEANUP_NEW, 1)
+        position = text.index(marker)
+        comment_start = text.rfind('/**', 0, position)
+        if comment_start == -1 or not text[comment_start:position].rstrip().endswith('*/'):
+            raise RuntimeError(f'{path}: node cleanup documentation anchor missing')
+        text = text[:comment_start] + NODE_CLEANUP_HELPER + '\n' + text[comment_start:]
+    if text.count(NODE_CLEANUP_NEW) != 1 or text.count(NODE_CLEANUP_HELPER) != 1:
+        raise RuntimeError(f'{path}: node cleanup patch incomplete')
+    return text
+
+
 def main():
     for path in [*Path('Script').glob('*.js'), *Path('Config').glob('*.yaml')]:
         source = path.read_text(encoding='utf-8')
         updated = patch_low_rate_token(ensure_bilibili_direct(remove_bilibili_pcdn_blocks(source), path))
+        if path.suffix == '.js':
+            updated = patch_node_cleanup(updated, path)
         if updated != source:
             path.write_text(updated, encoding='utf-8')
 

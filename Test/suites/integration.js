@@ -37,10 +37,12 @@ function verifyOutputInvariants(h, api, out, label) {
 
   h.assertEqual(new Set(proxyNameList).size, proxyNameList.length, `${label}｜节点名称不应重复`);
   h.assertEqual(new Set(groupNameList).size, groupNameList.length, `${label}｜策略组名称不应重复`);
+  h.assert(!proxyNameList.some((name) => groupNameList.includes(name)), `${label}｜节点与组名称不得重复`);
 
   for (const group of out['proxy-groups']) {
     h.assert(Array.isArray(group.proxies), `${label}｜策略组「${group.name}」缺少 proxies 列表`);
     for (const member of group.proxies) {
+      h.assert(member !== group.name, `${label}｜策略组「${group.name}」不得自引用`);
       h.assert(validTargets.has(member), `${label}｜策略组「${group.name}」引用了不存在的成员「${member}」`);
     }
     if ('default-selected' in group) {
@@ -255,6 +257,46 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assertEqual(hkGroup.proxies.filter((x) => x === '🇭🇰 香港 A').length, 1, '地区组内不应出现重复节点');
   });
 
+  h.test('不可见字符清理后同名的不同订阅节点均保留且中转引用准确', () => {
+    for (const reversed of [false, true]) {
+      const cfg = fx.minimalSubscription();
+      const raw = cfg.proxies[0];
+      const colliding = [
+        { ...raw, name: 'HK 99', server: 'visible.example.com' },
+        { ...raw, name: 'H\u200BK 99', server: 'invisible.example.com' },
+      ];
+      if (reversed) colliding.reverse();
+      cfg.proxies.push(
+        ...colliding,
+        { ...raw, name: 'HK relay 99', server: 'relay.example.com', 'dialer-proxy': 'H\u200BK 99' },
+        { ...raw, name: 'HK relay 98', server: 'relay2.example.com', 'dialer-proxy': 'HK 99' },
+      );
+      const out = api.main(cfg);
+      const visible = out.proxies.find((p) => p.server === 'visible.example.com');
+      const invisible = out.proxies.find((p) => p.server === 'invisible.example.com');
+      h.assert(visible && invisible, '清理后两个独立节点均应保留');
+      h.assert(visible.name !== invisible.name, '节点名称必须唯一');
+      h.assert(!invisible.name.includes('\u200B'), '不得保留不可见字符');
+      h.assertEqual(out.proxies.find((p) => p.server === 'relay.example.com')['dialer-proxy'], invisible.name);
+      h.assertEqual(out.proxies.find((p) => p.server === 'relay2.example.com')['dialer-proxy'], visible.name);
+      const hk = groupByName(out['proxy-groups'], '香港');
+      h.assert(hk.proxies.includes(visible.name) && hk.proxies.includes(invisible.name));
+    }
+  });
+  h.test('清理后的节点名称不能与节点策略组同名或自引用', () => {
+    const cfg = fx.minimalSubscription();
+    const raw = cfg.proxies[0];
+    cfg.proxies.push(
+      { ...raw, name: '低\u200B倍率节点', server: 'group-collision.example.com' },
+      { ...raw, name: 'HK relay 100', server: 'group-relay.example.com', 'dialer-proxy': '低\u200B倍率节点' },
+    );
+    const out = api.main(cfg);
+    const proxy = out.proxies.find((p) => p.server === 'group-collision.example.com');
+    const group = groupByName(out['proxy-groups'], '低倍率节点');
+    h.assert(proxy && group && proxy.name !== group.name, '清理后节点与策略组名称必须分离');
+    h.assert(group.proxies.includes(proxy.name) && !group.proxies.includes(group.name));
+    h.assertEqual(out.proxies.find((p) => p.server === 'group-relay.example.com')['dialer-proxy'], proxy.name);
+  });
   h.test('节点名含零宽字符：输出前剥离，地区/过滤/dialer-proxy 均正常', () => {
     const zw = fx.withInvisibleChars;
     const out = api.main(fx.invisibleCharsSubscription());
@@ -1107,6 +1149,10 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assertEqual(api.ruleOptionsEnable.Nintendo添加所有节点, false);
     h.assertEqual(api.ruleOptionsEnable.手动选择添加所有节点, undefined);
     h.assertEqual(api.ruleOptionsEnable.AdBlock添加所有节点, undefined);
+    for (const group of api.nodeGroupDefinitions) {
+      h.assertEqual(api.ruleOptionsEnable[`${group.name}添加所有节点`], undefined);
+      h.assertEqual(typeof api.ruleOptionsEnable[group.name], 'boolean');
+    }
     if (meta.full) h.assertEqual(api.ruleOptionsEnable.OpenAI添加所有节点, false);
   });
   netweaveTest('独立展开节点：只影响指定分流组，保留合并订阅节点前缀', () =>

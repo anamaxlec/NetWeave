@@ -23,6 +23,7 @@ from preserve_upstream_compat import CHINA_DOH, DNS_OVERLAP_GUARD, patch_dns_pol
 from preserve_upstream_compat import (
     remove_bilibili_pcdn_blocks,
     patch_low_rate_token,
+    patch_node_cleanup, NODE_CLEANUP_OLD, NODE_CLEANUP_NEW, NODE_CLEANUP_HELPER,
     UPSTREAM_LOW_RATE_FRAGMENT,
     NETWEAVE_LOW_RATE_FRAGMENT,
 )
@@ -30,6 +31,16 @@ from preserve_downstream import ensure_static_fcm_ipv6_prefer
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_node_cleanup_replay_and_unknown_layout(self):
+        for path in (ROOT / 'Script').glob('*.js'):
+            current = path.read_text(encoding='utf-8')
+            self.assertEqual(patch_node_cleanup(current, path), current)
+            upstream = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1).replace(NODE_CLEANUP_NEW, NODE_CLEANUP_OLD, 1)
+            self.assertNotEqual(upstream, current)
+            self.assertEqual(patch_node_cleanup(upstream, path), current)
+            with self.assertRaises(RuntimeError):
+                patch_node_cleanup(upstream.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
+
     def test_low_rate_token_replay_and_static_boundary(self):
         self.assertEqual(patch_low_rate_token(UPSTREAM_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
         self.assertEqual(patch_low_rate_token(NETWEAVE_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
