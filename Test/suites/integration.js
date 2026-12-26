@@ -496,6 +496,47 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       );
     }
   });
+  h.test('自建中转循环解除后仍保留安全策略组且与声明顺序无关', () => {
+    for (const reverse of [false, true]) {
+      const nodes = [
+        {
+          name: '香港 日本 落地 A',
+          type: 'ss',
+          server: 'order-a.example.com',
+          port: 443,
+          cipher: 'aes-256-gcm',
+          password: 'x',
+          'dialer-proxy': '香港',
+        },
+        {
+          name: '香港 落地 B',
+          type: 'ss',
+          server: 'order-b.example.com',
+          port: 443,
+          cipher: 'aes-256-gcm',
+          password: 'x',
+          'dialer-proxy': '日本',
+        },
+      ];
+      if (reverse) nodes.reverse();
+      const customApi = loadScript(scriptFile, (code) =>
+        code.replace('const customProxyConfigs = [];', `const customProxyConfigs = ${JSON.stringify(nodes)};`),
+      );
+      const cfg = fx.minimalSubscription();
+      cfg.proxies.push(
+        { ...cfg.proxies[0], name: '香港', server: 'order-hk.example.com' },
+        { ...cfg.proxies[0], name: '日本', server: 'order-jp.example.com' },
+      );
+      const out = customApi.main(cfg);
+      const a = out.proxies.find((p) => p.server === 'order-a.example.com');
+      const b = out.proxies.find((p) => p.server === 'order-b.example.com');
+      h.assert(groupByName(out['proxy-groups'], '香港').proxies.includes(a.name));
+      h.assert(groupByName(out['proxy-groups'], '日本').proxies.includes(a.name));
+      h.assert(!groupByName(out['proxy-groups'], '日本').proxies.includes(b.name));
+      h.assertEqual(a['dialer-proxy'], out.proxies.find((p) => p.server === 'order-hk.example.com').name);
+      h.assertEqual(b['dialer-proxy'], '日本');
+    }
+  });
   if (script.meta.smart) {
     h.test('Concord保留旧Smart同名订阅节点中转迁移', () => {
       const customApi = loadScript(scriptFile, (code) =>

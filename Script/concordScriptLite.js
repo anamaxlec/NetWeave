@@ -837,7 +837,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
         plannedDialers.set(proxy.name, assigned);
       }
     }
-    const reachesProxy = (target, proxyName) => {
+    const reachesProxy = (target, proxyName, followDialers = true) => {
       const pending = [target];
       const visited = new Set();
       while (pending.length) {
@@ -847,12 +847,20 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
         visited.add(name);
         pending.push(...(groupsByName.get(name)?.proxies || []));
         const dialer = plannedDialers.get(name);
-        if (dialer) pending.push(dialer);
+        if (followDialers && dialer) pending.push(dialer);
       }
       return false;
     };
+    // Direct group membership cannot be repaired by changing another
+    // proxy's dialer. Resolve those cases first, then use a stable name order.
+    ambiguousGroups.sort((a, b) => {
+      const aDirect = reachesProxy(a.target, a.proxy.name, false);
+      const bDirect = reachesProxy(b.target, b.proxy.name, false);
+      if (aDirect !== bDirect) return aDirect ? -1 : 1;
+      return a.proxy.name < b.proxy.name ? -1 : a.proxy.name > b.proxy.name ? 1 : 0;
+    });
     // Only choose a distinct alias when it cannot lead back through any
-    // planned dialer. Recheck after all choices, independent of input order.
+    // planned dialer.
     for (let changed = true; changed;) {
       changed = false;
       for (const { proxy, target, assigned } of ambiguousGroups) {
@@ -861,6 +869,16 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
           plannedDialers.set(proxy.name, assigned);
           changed = true;
         }
+      }
+    }
+    // Restore every original group that is now safe in the settled graph.
+    // Restoration is monotonic: each rewritten proxy is restored at most once.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { proxy, target } of ambiguousGroups) {
+        if (plannedDialers.get(proxy.name) === target || reachesProxy(target, proxy.name)) continue;
+        plannedDialers.set(proxy.name, target);
+        changed = true;
       }
     }
     for (const { proxy, target } of affected) {
