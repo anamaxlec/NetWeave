@@ -95,7 +95,6 @@ Cloudflare DoH / Google DoH
 
 上游更具体的 DNS policy（例如 `private → system`、`douyin → system / 字节系 DNS`）继续保留，并优先于通用 `cn` / `geolocation-cn` 规则；因此这些特定域名可能不走国内 DoH。
 
-
 也就是说，`default-nameserver` 的 bootstrap/default 解析和主要国内业务域名解析都使用国内 DoH；同时保留 `rule-set:geolocation-cn`，避免只靠 `rule-set:cn` 时部分国内 CDN 域名落回国外 DNS。
 
 这样不需要单独维护微信、微博、抖音、小红书、淘宝等 App 的 CDN 域名列表；只要域名进入通用中国规则集，就会自动使用国内 DNS 出口获得更合适的 CDN 调度。
@@ -260,7 +259,7 @@ https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Config/mihomoConfigLit
 - 各类独立分流策略组
 - 生成地区自动选择组（Mihomo）/ 地区智能选择组（Concord）
 - 隐藏地区手动选择组
-- 生成高 / 低倍率节点组
+- 独立启用低倍率节点、高倍率节点、家宽节点策略组
 - 过滤高倍率或非地区节点
 - 屏蔽国外 QUIC
 - IPv4 / IPv6 优先
@@ -325,7 +324,9 @@ FCM / Android 推送相关域名
 
 `默认代理`、`手动选择`、`自动选择`（Mihomo）、`智能选择`（Concord）、`FCM`、`YouTube`、`Gemini`、`OpenAI`、`Anthropic`、`GitHub`、`Google`、`AI`、`Microsoft`、`Apple`、`Telegram`、`Nintendo`、`Steam`、`TikTok`、`Twitter`、`Instagram`、`Netflix`、`Emby`、`PikPak`、`Spotify`、`EHentai`、`AdBlock`、`直连`、`漏网之鱼`。
 
-地区节点组包括：香港、日本、美国、新加坡、台湾省，以及低倍率、高倍率和其他节点组。
+地区节点组包括：香港、日本、美国、新加坡、台湾等，以及低倍率、高倍率、家宽和其他节点组。
+
+上游已将地区、倍率、家宽统一为节点策略组，旧的合并倍率开关与家宽生成开关由各节点组独立开关替代；节点名称输出前会剥离不可见字符。
 
 Concord 已跟随上游移除基础及地区自动选择组，原先手动选中这些组的用户更新后需重新选择出口；Mihomo 自动选择组仍保留。
 
