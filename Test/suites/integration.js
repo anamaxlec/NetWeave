@@ -393,7 +393,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       code.replace(
         'const customProxyConfigs = [];',
         `const customProxyConfigs = [
-        { name: '自建香港选择', type: 'ss', server: 'custom-group.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港' },
+        { name: '自建选择测试', type: 'ss', server: 'custom-group.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港' },
         { name: '自建直连选择', type: 'ss', server: 'custom-direct.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': 'DIRECT' },
       ];`,
       ),
@@ -414,6 +414,35 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       disabled.proxies.find((p) => p.server === 'custom-group.example.com')['dialer-proxy'],
       disabled.proxies.find((p) => p.server === 'group-alias.example.com').name,
     );
+  });
+  h.test('自建中转不能指向包含自身的直属或嵌套策略组', () => {
+    for (const relayName of ['自建节点', '默认代理']) {
+      const customApi = loadScript(scriptFile, (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [{ name: '自建独享测试', type: 'ss', server: 'self-group-custom.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '${relayName}' }];`,
+        ),
+      );
+      const cfg = fx.minimalSubscription();
+      cfg.proxies.push({ ...cfg.proxies[0], name: relayName, server: 'distinct-relay.example.com' });
+      const out = withOptions(customApi, { 过滤非地区节点: false }, () => customApi.main(cfg));
+      const relay = out.proxies.find((p) => p.server === 'distinct-relay.example.com');
+      const custom = out.proxies.find((p) => p.server === 'self-group-custom.example.com');
+      h.assert(relay && custom);
+      h.assertEqual(custom['dialer-proxy'], relay.name, '含自身成员的组不得替代真实中转节点');
+      const namedGroups = new Map(out['proxy-groups'].map((group) => [group.name, group]));
+      const todo = [relayName];
+      const seen = new Set();
+      let reachable = false;
+      while (todo.length) {
+        const name = todo.pop();
+        if (name === custom.name) reachable = true;
+        if (seen.has(name)) continue;
+        seen.add(name);
+        todo.push(...(namedGroups.get(name)?.proxies || []));
+      }
+      h.assert(reachable, '测试场景应实际包含自身成员（直接或嵌套）');
+    }
   });
   if (script.meta.smart) {
     h.test('Concord保留旧Smart同名订阅节点中转迁移', () => {

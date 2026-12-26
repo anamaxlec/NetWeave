@@ -1309,15 +1309,28 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
       ...directProxies.map(({ name }) => name),
       ...emittedGroups.map(({ name }) => name),
     ]);
+    const groupsByName = new Map(emittedGroups.map((group) => [group.name, group]));
+    const groupCanSelect = (groupName, proxyName) => {
+      const pending = [groupName];
+      const visited = new Set();
+      while (pending.length) {
+        const name = pending.pop();
+        if (name === proxyName) return true;
+        if (visited.has(name)) continue;
+        visited.add(name);
+        for (const member of groupsByName.get(name)?.proxies || []) pending.push(member);
+      }
+      return false;
+    };
     for (let index = 0; index < customProxies.length; index++) {
       const proxy = customProxies[index];
       const target = proxy['dialer-proxy'];
-      // Exact policy-group and built-in targets are intentional. Preserve the
-      // historical Concord Smart collision migration, which already followed
-      // the renamed node when a raw subscription/custom Smart name existed.
-      if (policyTargets.has(target) && target !== '智能选择') continue;
       const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
       if (assigned === undefined) continue;
+      // Preserve explicit group/built-in targets unless the group can select
+      // this very proxy; then use the distinct renamed relay instead. The
+      // historical Concord Smart collision migration follows the renamed node.
+      if (policyTargets.has(target) && target !== '智能选择' && !groupCanSelect(target, proxy.name)) continue;
       if (assigned === proxy.name) {
         const copy = { ...proxy };
         delete copy['dialer-proxy'];
