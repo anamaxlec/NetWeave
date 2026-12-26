@@ -398,7 +398,7 @@ const serviceConfigs = [
     providers: {
       google_gemini: {
         ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/google-gemini`,
+        url: `${ruleSetBaseUrl}geosite/google-gemini.mrs`,
         path: './ruleset/google_gemini.mrs',
       },
     },
@@ -427,7 +427,7 @@ const serviceConfigs = [
     providers: {
       openai: {
         ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/openai`,
+        url: `${ruleSetBaseUrl}geosite/openai.mrs`,
         path: './ruleset/openai.mrs',
       },
     },

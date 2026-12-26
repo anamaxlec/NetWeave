@@ -340,6 +340,38 @@ class NetWeavePatchTests(unittest.TestCase):
         verify_tw_full_js(restored, Path('Script/mihomoScript.js'))
         self.assertEqual(ensure_full_script_tw(restored, Path('Script/mihomoScript.js')), restored)
 
+    def test_unified_tw_restoration_preserves_group_types_and_order(self):
+        path = Path('mihomoScript.js')
+        fixture = (
+            "const nodeGroupDefinitions = [\n"
+            "  {\n    name: '香港',\n    type: 'region',\n  },\n"
+            "  {\n    name: lowRateGroupName,\n    type: 'rate',\n  },\n"
+            "  {\n    name: homeGroupName,\n    type: 'home',\n  },\n];\n"
+        )
+        restored = ensure_full_script_tw(fixture, path)
+        verify_tw_full_js(restored, path)
+        self.assertIn("name: '台湾',\n    type: 'region',", restored)
+        self.assertLess(restored.index("name: '台湾'"), restored.index("name: lowRateGroupName"))
+        self.assertEqual(restored, ensure_full_script_tw(restored, path))
+        self.assertIn("name: homeGroupName,\n    type: 'home',", restored)
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(restored.replace("name: '台湾',\n    type: 'region',",
+                                                   "name: '台湾',\n    type: 'rate',"), path)
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(fixture + "const regionDefinitions = [\n];\n", path)
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(fixture.replace('name: lowRateGroupName', 'name: anotherGroupName'), path)
+
+    def test_legacy_tw_array_still_supported(self):
+        fixture = "const regionDefinitions = [\n  {\n    name: '香港',\n  },\n];\n"
+        path = Path('mihomoScript.js')
+        restored = ensure_full_script_tw(fixture, path)
+        verify_tw_full_js(restored, path)
+        self.assertNotIn("type: 'region'", restored)
+        self.assertEqual(restored, ensure_full_script_tw(restored, path))
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(fixture.replace('regionDefinitions', 'unknownDefinitions'), path)
+
     def test_tw_restored_if_static_upstream_drops_region(self):
         for name in ('mihomoConfig.yaml', 'mihomoConfigLite.yaml'):
             with self.subTest(name=name):

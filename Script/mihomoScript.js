@@ -1,8 +1,10 @@
 /**
- * mihomo配置覆写脚本（全量版）
- * 作者：AIsouler
- * 源仓库：https://github.com/AIsouler/MyClash
- * 脚本链接：https://raw.githubusercontent.com/AIsouler/MyClash/main/Script/mihomoScript.js
+ * NetWeave - mihomo配置覆写脚本（全量版）
+ * 维护：anamaxlec
+ * 原作者：AIsouler
+ * 项目仓库：https://github.com/anamaxlec/NetWeave
+ * 脚本链接：https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Script/mihomoScript.js
+ * 上游项目：https://github.com/AIsouler/MyClash
  * 友情推荐，非常好用、省电且内存占用低的代理软件：https://github.com/appshubcc/Bettbox
  */
 
@@ -22,14 +24,19 @@ const ruleOptionsEnable = {
   自动选择: true, // 是否启用自动选择策略组
 
   // 以下为分流策略配置
+  BT: true, // BT / DHT 下载流量（默认直连）
   FCM: true, // Google FCM 服务
   YouTube: true, // YouTube视频平台
+  Gemini: true, // Google Gemini / AI Studio / NotebookLM 等
+  OpenAI: true, // OpenAI / ChatGPT / Codex
+  Anthropic: true, // Anthropic / Claude
   Google: true, // Google服务
   AI: true, // 国外AI服务
   GitHub: true, // GitHub代码托管平台
   Microsoft: true, // Microsoft服务
   Apple: true, // Apple服务
   Telegram: true, // Telegram通讯软件
+  Nintendo: true, // 任天堂游戏平台
   Steam: true, // Steam游戏平台
   TikTok: true, // TikTok视频平台
   Twitter: true, // Twitter社交平台
@@ -40,7 +47,6 @@ const ruleOptionsEnable = {
   Emby: true, // Emby媒体服务
   PikPak: true, // PikPak网盘服务
   Spotify: true, // Spotify音乐服务
-  Crypto: true, // 加密货币相关服务
   PayPal: true, // PayPal支付服务
   Patreon: true, // Patreon创作者赞助平台
   EHentai: true, // E-Hentai网站
@@ -58,6 +64,7 @@ const ruleOptionsEnable = {
   家宽节点: true, // 家宽节点策略组
 
   // 以下为非分流策略配置
+  优先机场DNS: false, // 优先使用订阅原始 DNS 解析代理节点
   极简国内外分流模式: false, // 是否启用极简国内外分流模式
   生成地区自动选择组: true, // 是否为各节点策略组生成“名称-自动选择”组
   隐藏地区手动选择组: false, // 是否隐藏各节点策略组的手动选择组及“直连”组
@@ -65,7 +72,7 @@ const ruleOptionsEnable = {
   过滤低倍率节点: false, // 是否过滤低倍率节点
   过滤高倍率节点: false, // 是否过滤高倍率节点
   过滤非地区节点: true, // 是否过滤非地区的信息节点（命中排除正则的节点）
-  屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
+  屏蔽代理QUIC流量: true, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
   链式代理: false, // 是否启用链式代理（自定义节点作为落地节点，经“链式中转”策略组中转）
@@ -78,7 +85,6 @@ const prefixRules = [
   'RULE-SET,private_ip,DIRECT,no-resolve',
 
   // 国内直连
-  'RULE-SET,geolocation-cn,直连',
   'RULE-SET,games_cn,直连', // 已包含 steam 下载域名
   'RULE-SET,games_download_cn,直连',
   'RULE-SET,synology,直连',
@@ -119,7 +125,26 @@ const excludeFilter =
 
 // 屏蔽代理QUIC流量
 const blockForeignQuicRules = [
-  'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
+  'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,geolocation-cn),(RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
+];
+
+// FCM real-IP 显式兜底；googlefcm rule-set 负责动态覆盖。
+const fcmRealIpFallback = [
+  'mtalk.google.com',
+  'mtalk4.google.com',
+  'mtalk-dev.google.com',
+  'mtalk-staging.google.com',
+  'alt1-mtalk.google.com',
+  'alt2-mtalk.google.com',
+  'alt3-mtalk.google.com',
+  'alt4-mtalk.google.com',
+  'alt5-mtalk.google.com',
+  'alt6-mtalk.google.com',
+  'alt7-mtalk.google.com',
+  'alt8-mtalk.google.com',
+  'android.apis.google.com',
+  'device-provisioning.googleapis.com',
+  'firebaseinstallations.googleapis.com',
 ];
 
 // 直连节点
@@ -210,7 +235,7 @@ const nodeGroupDefinitions = [
     name: lowRateGroupName,
     type: 'rate',
     regex:
-      /^(?!.*(?:剩|期)).*(?:(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?!\.))|^(?!.*(?:客户端|软件)).*下载|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/i,
+      /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd}))|^(?!.*(?:客户端|软件)).*下载|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
     icon: `${iconBaseUrl}Available.svg`,
   },
   {
@@ -310,6 +335,13 @@ const baseRuleProviders = {
 
   // --- 代理规则集 ---
 
+  googlefcm: {
+    ...domainRuleProviderBase,
+    url: `${ruleSetBaseUrl}geosite/googlefcm.mrs`,
+    path: './ruleset/googlefcm.mrs',
+    'path-in-bundle': 'geo/geosite/googlefcm.mrs',
+  },
+
   'geolocation-!cn': {
     ...domainRuleProviderBase,
     url: `${ruleSetBaseUrl}geosite/geolocation-!cn.mrs`,
@@ -386,10 +418,34 @@ const nodeServiceConfigs = nodeGroupDefinitions.map((nodeGroupDef) => ({
 const serviceConfigs = [
   ...baseGroups,
   {
-    name: 'FCM',
+    name: 'BT',
     baseOption: selectBaseOption,
     direct: true,
     defaultSelected: '直连',
+    rules: [
+      'DOMAIN,dht.transmissionbt.com,BT',
+      'DOMAIN,router.bittorrent.com,BT',
+      'DOMAIN,router.utorrent.com,BT',
+      'DOMAIN,dht.libtorrent.org,BT',
+      'PROCESS-NAME,Transmission,BT',
+      'PROCESS-NAME,transmission-daemon,BT',
+      'PROCESS-NAME,transmission-qt,BT',
+      'PROCESS-NAME,transmission-qt.exe,BT',
+      'PROCESS-NAME,qbittorrent,BT',
+      'PROCESS-NAME,qBittorrent,BT',
+      'PROCESS-NAME,qbittorrent.exe,BT',
+      'PROCESS-NAME,qbittorrent-nox,BT',
+      'PROCESS-NAME,BitTorrent.exe,BT',
+      'PROCESS-NAME,org.proninyaroslav.libretorrent,BT',
+      'PROCESS-NAME,com.delphicoder.flud,BT',
+    ],
+  },
+  {
+    name: 'FCM',
+    baseOption: selectBaseOption,
+    direct: true,
+    preferredDirect: '🇨🇳 直连 | IPv6优先',
+    defaultSelected: '🇨🇳 直连 | IPv6优先',
     providers: {
       googlefcm: {
         ...domainRuleProviderBase,
@@ -416,6 +472,128 @@ const serviceConfigs = [
     rules: ['RULE-SET,youtube,YouTube'],
   },
   {
+    name: 'Gemini',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      google_gemini: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/google-gemini.mrs`,
+        path: './ruleset/google_gemini.mrs',
+        'path-in-bundle': 'geo/geosite/google-gemini.mrs',
+      },
+    },
+    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png',
+    rules: [
+      'DOMAIN-SUFFIX,gemini.google.com,Gemini',
+      'DOMAIN-SUFFIX,gemini.google,Gemini',
+      'DOMAIN-SUFFIX,aistudio.google.com,Gemini',
+      'DOMAIN-SUFFIX,ai.studio,Gemini',
+      'DOMAIN-SUFFIX,ai.google.dev,Gemini',
+      'DOMAIN-SUFFIX,generativelanguage.googleapis.com,Gemini',
+      'DOMAIN-SUFFIX,notebooklm.google,Gemini',
+      'DOMAIN-SUFFIX,notebooklm.google.com,Gemini',
+      'DOMAIN,geminiweb-pa.clients.google.com,Gemini',
+      'DOMAIN,geminiweb-pa.clients6.google.com,Gemini',
+      'DOMAIN,alkalimakersuite-pa.clients.google.com,Gemini',
+      'DOMAIN,alkalimakersuite-pa.clients6.google.com,Gemini',
+      'RULE-SET,google_gemini,Gemini',
+    ],
+  },
+  {
+    name: 'OpenAI',
+    priority: true,
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      openai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/openai.mrs`,
+        path: './ruleset/openai.mrs',
+        'path-in-bundle': 'geo/geosite/openai.mrs',
+      },
+    },
+    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
+    rules: [
+      'DOMAIN-SUFFIX,openai.com,OpenAI',
+      'DOMAIN-SUFFIX,chatgpt.com,OpenAI',
+      'DOMAIN-SUFFIX,chat.com,OpenAI',
+      'DOMAIN-SUFFIX,sora.com,OpenAI',
+      'DOMAIN-SUFFIX,oaistatic.com,OpenAI',
+      'DOMAIN-SUFFIX,oaiusercontent.com,OpenAI',
+      'DOMAIN-SUFFIX,chatgpt.site,OpenAI',
+      'DOMAIN-SUFFIX,oaistatsig.com,OpenAI',
+      'DOMAIN-SUFFIX,dotmail.com,OpenAI',
+      'DOMAIN,browser-intake-datadoghq.com,OpenAI',
+      'DOMAIN,rum.browser-intake-datadoghq.com,OpenAI',
+      'DOMAIN,o207216.ingest.sentry.io,OpenAI',
+      'DOMAIN,o207216.ingest.us.sentry.io,OpenAI',
+      'DOMAIN,o33249.ingest.sentry.io,OpenAI',
+      'DOMAIN,o33249.ingest.us.sentry.io,OpenAI',
+      'DOMAIN,openai.qualtrics.com,OpenAI',
+      'RULE-SET,openai,OpenAI',
+    ],
+  },
+  {
+    name: 'Anthropic',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      anthropic: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/anthropic.mrs`,
+        path: './ruleset/anthropic.mrs',
+        'path-in-bundle': 'geo/geosite/anthropic.mrs',
+      },
+    },
+    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
+    rules: ['RULE-SET,anthropic,Anthropic'],
+  },
+  {
+    name: 'GitHub',
+    baseOption: selectBaseOption,
+    providers: {
+      github: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/github.mrs`,
+        path: './ruleset/github.mrs',
+        'path-in-bundle': 'geo/geosite/github.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}GitHub.svg`,
+    rules: ['RULE-SET,github,GitHub'],
+  },
+  {
+    name: 'Meta',
+    baseOption: selectBaseOption,
+    providers: {
+      meta: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
+        path: './ruleset/meta.mrs',
+        'path-in-bundle': 'geo/geosite/meta.mrs',
+      },
+      facebook_ip: {
+        ...ipCidrRuleProviderBase,
+        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
+        path: './ruleset/facebook_ip.mrs',
+        'path-in-bundle': 'geo/geoip/facebook.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}Meta.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,meta.ai,Meta',
+      'DOMAIN-SUFFIX,meta.com,Meta',
+      'DOMAIN-SUFFIX,metaaiusercontent.com,Meta',
+      'DOMAIN-SUFFIX,metaaivm.com,Meta',
+      'DOMAIN-SUFFIX,llama.com,Meta',
+      'DOMAIN-SUFFIX,muse.ai,Meta',
+      'DOMAIN-SUFFIX,vibes.ai,Meta',
+      'RULE-SET,meta,Meta',
+    ],
+    ipRules: ['RULE-SET,facebook_ip,Meta'],
+  },
+  {
     name: 'Google',
     baseOption: selectBaseOption,
     providers: {
@@ -435,40 +613,6 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Google.svg`,
     rules: ['RULE-SET,google,Google'],
     ipRules: ['RULE-SET,google_ip,Google'],
-  },
-  {
-    name: 'AI',
-    baseOption: selectBaseOption,
-    defaultSelected: '美国',
-    providers: {
-      ai: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
-        path: './ruleset/ai.mrs',
-        'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}OpenAI.svg`,
-    rules: [
-      'RULE-SET,ai,AI',
-      'DOMAIN,cdn.usefathom.com,AI',
-      'DOMAIN-SUFFIX,intercom.io,AI',
-      'DOMAIN-SUFFIX,intercomcdn.com,AI',
-    ],
-  },
-  {
-    name: 'GitHub',
-    baseOption: selectBaseOption,
-    providers: {
-      github: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/github.mrs`,
-        path: './ruleset/github.mrs',
-        'path-in-bundle': 'geo/geosite/github.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}GitHub.svg`,
-    rules: ['RULE-SET,github,GitHub'],
   },
   {
     name: 'Microsoft',
@@ -534,6 +678,20 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Telegram.svg`,
     rules: ['RULE-SET,telegram,Telegram'],
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
+  },
+  {
+    name: 'Nintendo',
+    baseOption: selectBaseOption,
+    direct: true,
+    providers: {
+      nintendo: {
+        ...domainRuleProviderBase,
+        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',
+        path: './ruleset/nintendo.mrs',
+      },
+    },
+    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',
+    rules: ['RULE-SET,nintendo,Nintendo'],
   },
   {
     name: 'Steam',
@@ -613,27 +771,6 @@ const serviceConfigs = [
     },
     icon: `${iconBaseUrl}Reddit.svg`,
     rules: ['RULE-SET,reddit,Reddit'],
-  },
-  {
-    name: 'Meta',
-    baseOption: selectBaseOption,
-    providers: {
-      meta: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
-        path: './ruleset/meta.mrs',
-        'path-in-bundle': 'geo/geosite/meta.mrs',
-      },
-      facebook_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
-        path: './ruleset/facebook_ip.mrs',
-        'path-in-bundle': 'geo/geoip/facebook.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Meta.svg`,
-    rules: ['RULE-SET,meta,Meta'],
-    ipRules: ['RULE-SET,facebook_ip,Meta'],
   },
   {
     name: 'Line',
@@ -723,51 +860,6 @@ const serviceConfigs = [
     ipRules: ['RULE-SET,spotify_ip,Spotify'],
   },
   {
-    name: 'Crypto',
-    baseOption: selectBaseOption,
-    defaultSelected: '日本',
-    providers: {
-      cryptocurrency: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-cryptocurrency.mrs`,
-        path: './ruleset/cryptocurrency.mrs',
-        'path-in-bundle': 'geo/geosite/category-cryptocurrency.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Bitcoin.svg`,
-    rules: ['RULE-SET,cryptocurrency,Crypto'],
-  },
-  {
-    name: 'PayPal',
-    baseOption: selectBaseOption,
-    defaultSelected: '美国',
-    providers: {
-      paypal: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/paypal.mrs`,
-        path: './ruleset/paypal.mrs',
-        'path-in-bundle': 'geo/geosite/paypal.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}PayPal.svg`,
-    rules: ['RULE-SET,paypal,PayPal'],
-  },
-  {
-    name: 'Patreon',
-    baseOption: selectBaseOption,
-    defaultSelected: '香港',
-    providers: {
-      patreon: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/patreon.mrs`,
-        path: './ruleset/patreon.mrs',
-        'path-in-bundle': 'geo/geosite/patreon.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Patreon.svg`,
-    rules: ['RULE-SET,patreon,Patreon'],
-  },
-  {
     name: 'EHentai',
     baseOption: selectBaseOption,
     direct: true,
@@ -797,9 +889,30 @@ const serviceConfigs = [
       },
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
-    rules: ['RULE-SET,category-ads,AdBlock'],
+    rules: [
+      'DOMAIN-SUFFIX,mcdn.bilivideo.com,DIRECT',
+      'DOMAIN-SUFFIX,mcdn.bilivideo.cn,DIRECT',
+      'DOMAIN-SUFFIX,edge.mountaintoys.cn,DIRECT',
+      'DOMAIN-SUFFIX,h2.smtcdns.net,DIRECT',
+      'RULE-SET,category-ads,AdBlock',
+    ],
   },
   ...nodeServiceConfigs,
+  {
+    name: 'AI',
+    baseOption: selectBaseOption,
+    defaultSelected: '美国',
+    providers: {
+      ai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
+        path: './ruleset/ai.mrs',
+        'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}OpenAI.svg`,
+    rules: ['RULE-SET,ai,AI'],
+  },
 ];
 
 /**
@@ -807,6 +920,14 @@ const serviceConfigs = [
  * 声明哪些开关属于策略组：基础策略组 + 全部分流策略组 + 节点策略组（地区 / 低倍率 / 高倍率 / 家宽）。
  */
 Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);
+
+// NetWeave：按分流组独立展开节点；Bettbox 在执行脚本后读取这些布尔开关。
+const serviceNodeOptionName = (name) => `${name}添加所有节点`;
+for (const svc of serviceConfigs) {
+  if (!svc.includeAll && !svc.reject) {
+    ruleOptionsEnable[serviceNodeOptionName(svc.name)] = false;
+  }
+}
 
 // ---节点过滤、重命名及验证---
 
@@ -1238,6 +1359,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     functionalIpRules.push(...(svc.ipRules || []));
     Object.assign(finalRuleProviders, svc.providers || {});
 
+    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];
     const functionalGroupProxies = svc.includeAll
       ? [...allProxyNames]
       : svc.reject
@@ -1247,9 +1369,13 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
             ...customNodeGroupNames,
             ...baseGroupNames,
             ...selectNodeGroupNames,
-            ...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),
+            ...(addAllNodes ? allProxyNames : []),
             ...(svc.direct ? ['直连'] : []),
           ];
+
+    if (svc.preferredDirect && !functionalGroupProxies.includes(svc.preferredDirect)) {
+      functionalGroupProxies.unshift(svc.preferredDirect);
+    }
 
     const selected = functionalGroupProxies.includes(svc.defaultSelected) ? svc.defaultSelected : undefined;
 
@@ -1653,8 +1779,8 @@ const commonDnsKeywords = [
 // 国内外 DNS 定义
 const chinaDns = ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT'];
 const foreignDns = ['1.1.1.1#默认代理', 'https://dns.google/dns-query#默认代理'];
-const defaultDns = ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
-const proxyServerDns = ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://doh.pub/dns-query#DIRECT'];
+const defaultDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
+const proxyServerDns = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
 
 /**
  * 构建分流组域名规则集的 DNS 策略：将 foreignDns 的代理后缀替换为对应分流组，
@@ -1669,6 +1795,10 @@ function buildRuleSetDnsPolicy() {
 
   for (const svc of serviceConfigs) {
     if (svc.reject || svc.direct || !ruleOptionsEnable[svc.name] || !svc.providers) continue;
+    // NetWeave: FCM / Microsoft 优先于 Google / AI；避免 DNS 被后续广义规则集接管。
+    if ((svc.name === 'Google' && ruleOptionsEnable.FCM) || (svc.name === 'AI' && ruleOptionsEnable.Microsoft)) {
+      continue;
+    }
 
     const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${svc.name}`);
     for (const [providerName, provider] of Object.entries(svc.providers)) {
@@ -1678,6 +1808,8 @@ function buildRuleSetDnsPolicy() {
 
   return ruleSetDnsPolicy;
 }
+
+const chinaDohDNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://1.12.12.12/dns-query#DIRECT'];
 
 /**
  * hosts 匹配优先级：精确 > +. > . > *（同级按出现顺序）
@@ -2247,6 +2379,49 @@ function collectProxyDomains(proxies) {
 }
 
 /**
+ * 机场 DNS 兼容：只为订阅节点的域名保留机场原始解析器。
+ * proxy-server-nameserver-policy 允许按节点域名指定入口；不覆盖普通网站 DNS。
+ * DNS 连接参数（#DIRECT / #RULES / #ecs 等）保留原样。
+ */
+function buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewriteByHosts) {
+  const policy = {};
+  const matchProxyDomain = createDomainMatcher(proxyDomains);
+  const originalPolicy = {
+    ...originalDnsConfig['nameserver-policy'],
+    ...originalDnsConfig['proxy-server-nameserver-policy'],
+  };
+
+  for (const [pattern, source] of Object.entries(originalPolicy)) {
+    if (!matchProxyDomain(pattern)) continue;
+    if (typeof source === 'string' && source.trim()) {
+      policy[pattern] = source;
+    } else if (Array.isArray(source)) {
+      const entries = source.filter((dns) => typeof dns === 'string' && dns.trim());
+      if (entries.length) policy[pattern] = entries;
+    }
+  }
+
+  const dnsList = (source) => {
+    const values = Array.isArray(source) ? source : typeof source === 'string' ? [source] : [];
+    return values.filter((dns) => typeof dns === 'string' && dns.trim());
+  };
+
+  // 如果机场使用指向本地 DNS listen 的占位解析器并已映射 hosts，
+  // 不要再次把该占位地址当成实际的节点 DNS。
+  const proxyDNS = shouldRewriteByHosts ? [] : dnsList(originalDnsConfig['proxy-server-nameserver']);
+  const fallback = proxyDNS.length ? proxyDNS : dnsList(originalDnsConfig.nameserver);
+  const patterns = Object.keys(policy);
+  if (fallback.length) {
+    for (const domain of proxyDomains) {
+      const matchesDomain = createDomainMatcher(new Set([domain]));
+      if (patterns.some((pattern) => matchesDomain(pattern))) continue;
+      policy[domain] = [...fallback];
+    }
+  }
+  return policy;
+}
+
+/**
  * 构建 DNS 与 hosts：保留私有 DNS、节点域名 policy/fake-ip-filter，并按 hosts 改写节点 server
  * hosts 改写条件（满足任意一个即可）：
  * 1. proxy-server-nameserver 不存在或为空
@@ -2278,7 +2453,10 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
   const shouldRewriteByHosts =
     proxyServerNameservers.length === 0 || shouldRewriteByProxyNameserver || shouldRewriteByPolicy;
 
-  const mappedProxies = shouldRewriteByHosts ? applyHostsToProxies(filteredProxies, config.hosts) : filteredProxies;
+  const mappedProxies =
+    shouldRewriteByHosts || ruleOptionsEnable.优先机场DNS
+      ? applyHostsToProxies(filteredProxies, config.hosts)
+      : filteredProxies;
 
   const proxyDomains = collectProxyDomains(mappedProxies);
   const matchProxyDomain = createDomainMatcher(proxyDomains);
@@ -2318,6 +2496,10 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
   const proxyServerPolicy = allProxyDomainsCovered ? simplifyDomainPolicy(nodeDomainPolicies) : nodeDomainPolicies;
 
   const originalFakeIpFilter = toNonEmptyList(originalDnsConfig['fake-ip-filter']);
+  const effectiveProxyServerPolicy = ruleOptionsEnable.优先机场DNS
+    ? buildAirportNodeDnsPolicy(originalDnsConfig, proxyDomains, shouldRewriteByHosts)
+    : proxyServerPolicy;
+
   const proxyFakeIpFilter = originalFakeIpFilter.filter((pattern) => matchProxyDomain(pattern));
 
   const dns = {
@@ -2329,24 +2511,28 @@ function buildDnsAndHostsConfig(config, filteredProxies) {
     'enhanced-mode': 'fake-ip',
     'fake-ip-range': '198.18.0.1/15',
     'fake-ip-range6': '2001:2::1/48',
+    // FCM 使用 googlefcm rule-set 动态覆盖，并保留 Google 官方域名作为显式兜底
     'fake-ip-filter': [
       'rule-set:private',
       'rule-set:fakeip_filter',
       'rule-set:cn',
-      ...(minimalModeEnabled ? [] : ruleOptionsEnable['FCM'] ? ['rule-set:googlefcm'] : []),
+      'rule-set:geolocation-cn',
+      ...(minimalModeEnabled ? [] : ['rule-set:googlefcm']),
+      ...fcmRealIpFallback,
       ...proxyFakeIpFilter,
     ],
-    'default-nameserver': defaultDns,
-    'proxy-server-nameserver': proxyServerDns,
-    ...(Object.keys(proxyServerPolicy).length > 0 && {
-      'proxy-server-nameserver-policy': proxyServerPolicy,
+    'default-nameserver': chinaDohDNS,
+    'proxy-server-nameserver': chinaDohDNS,
+    ...(Object.keys(effectiveProxyServerPolicy).length > 0 && {
+      'proxy-server-nameserver-policy': effectiveProxyServerPolicy,
     }),
     nameserver: foreignDns,
     'nameserver-policy': {
       '*': 'system',
       'rule-set:private': 'system',
       ...buildRuleSetDnsPolicy(),
-      'rule-set:cn': chinaDns,
+      'rule-set:cn': chinaDohDNS,
+      'rule-set:geolocation-cn': chinaDohDNS,
     },
     'direct-nameserver': chinaDns,
     'direct-nameserver-follow-policy': true,
@@ -2403,6 +2589,7 @@ function main(config) {
     ...(ruleOptionsEnable.屏蔽代理QUIC流量 ? blockForeignQuicRules : []),
     ...functionalRules,
     'RULE-SET,geolocation-!cn,默认代理',
+    'RULE-SET,geolocation-cn,直连',
     'RULE-SET,cn_ip,直连',
     'RULE-SET,private_ip,DIRECT',
     ...functionalIpRules,

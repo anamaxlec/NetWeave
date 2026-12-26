@@ -26,6 +26,15 @@ class MetaRoutingTests(unittest.TestCase):
                     self.assertEqual(current.count(route), 1)
                     self.assertLess(current.index(route), current.index(generic))
 
+    def test_concord_dedicated_mrs_urls_are_restored(self):
+        current = (ROOT / 'Script/concordScript.js').read_text(encoding='utf-8')
+        for service in DEDICATED_AI:
+            url = chr(96) + "${ruleSetBaseUrl}geosite/" + service[2] + ".mrs" + chr(96)
+            self.assertIn(url, current)
+            old = current.replace(url, url.replace('.mrs', ''), 1)
+            self.assertNotEqual(old, current)
+            self.assertEqual(patch_full_script(old), current)
+
     def test_upstream_layout_replays_without_removing_other_meta_rules(self):
         script = (
             "const serviceConfigs = [\n"
