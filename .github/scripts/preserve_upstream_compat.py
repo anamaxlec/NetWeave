@@ -376,39 +376,39 @@ NODE_CLEANUP_OLD = '''  const renameMap = new Map();
     }
   }
 '''
-NODE_CLEANUP_NEW = '''  const renameMap = new Map();
-  const normalizedProxies = [];
+NODE_CLEANUP_NEW = '''  const normalizedProxies = [];
   const uniqueNames = new Set();
-  const canonicalWinners = new Map();
-  const rawNames = new Set();
+  const legacyWinners = new Map();
   const reserved = reservedPolicyNames();
-  const candidates = filteredRawProxies.map((rawProxy) => ({
-    rawProxy,
-    normalized: normalizeProxyName(rawProxy),
-  }));
+  const originalNames = new Set(originalProxies.map((proxy) => proxy.name));
+  const unavailableAliases = new Set([...originalNames, ...customProxyConfigs.map((proxy) => proxy.name)]);
+  const candidates = filteredRawProxies.map((rawProxy) => {
+    const matches = getMatchedNodeGroups(rawProxy.name);
+    return {
+      rawProxy,
+      matches,
+      legacyName: normalizeProxyName(rawProxy, false, matches).name,
+      normalized: normalizeProxyName(rawProxy, true, matches),
+    };
+  });
   const naturalNames = new Set(candidates.map(({ normalized }) => normalized.name));
 
-  for (const { rawProxy, normalized } of candidates) {
-    if (rawNames.has(rawProxy.name)) continue;
-    rawNames.add(rawProxy.name);
-    const canonical = normalized.name;
-    const first = canonicalWinners.get(canonical);
-    const stripped = toMatchableName(rawProxy.name) !== rawProxy.name;
-    if (first && !stripped && !first.stripped) {
-      renameMap.set(rawProxy.name, first.name);
+  for (const { rawProxy, normalized, legacyName, matches } of candidates) {
+    if (legacyWinners.has(legacyName)) {
+      renameMap.set(rawProxy.name, legacyWinners.get(legacyName));
       continue;
     }
-
+    const canonical = normalized.name;
     let name = canonical;
-    if (first || reserved.has(name) || uniqueNames.has(name)) {
+    if (reserved.has(name) || uniqueNames.has(name)) {
       do {
         name = `节点-${name}`;
-      } while (reserved.has(name) || uniqueNames.has(name) || naturalNames.has(name));
+      } while (reserved.has(name) || uniqueNames.has(name) || naturalNames.has(name) || unavailableAliases.has(name));
     }
-    if (!first) canonicalWinners.set(canonical, { name, stripped });
-    if (name !== rawProxy.name) renameMap.set(rawProxy.name, name);
+    legacyWinners.set(legacyName, name);
+    renameMap.set(rawProxy.name, name);
     uniqueNames.add(name);
-    nodeGroupMatchCache.set(name, getMatchedNodeGroups(rawProxy.name));
+    nodeGroupMatchCache.set(name, matches);
     normalizedProxies.push(name === canonical ? normalized : { ...normalized, name });
   }
 '''
@@ -442,23 +442,131 @@ function reservedPolicyNames() {
   return names;
 }
 '''
+NODE_CLEANUP_REPLACEMENTS = [
+    ('function normalizeProxyName(proxy) {', 'function normalizeProxyName(proxy, stripInvisible = true, originalMatches = null) {'),
+    ('  const strippedName = toMatchableName(originalName);', '  const strippedName = stripInvisible ? toMatchableName(originalName) : originalName;'),
+    ('  const matchedNodeGroups = getMatchedNodeGroups(originalName);', '  const matchedNodeGroups = originalMatches ?? getMatchedNodeGroups(originalName);'),
+    ('  if (normalizedName !== originalName) {', '  if (originalMatches === null && normalizedName !== originalName) {'),
+    ('function filterAndNormalizeProxies(config) {', 'function filterAndNormalizeProxies(config, renameMap = new Map()) {'),
+    (NODE_CLEANUP_OLD, NODE_CLEANUP_NEW),
+    ('  const filteredProxies = normalizedProxies.map((proxy) => fixDialerProxy(proxy, renameMap, normalizedProxyNames));', '''  const filteredProxies = normalizedProxies.map((proxy) => {
+    const target = proxy['dialer-proxy'];
+    const assigned = renameMap.get(target) ?? target;
+    if (target && (assigned === proxy.name || (originalNames.has(target) && !renameMap.has(target)))) {
+      const copy = { ...proxy };
+      delete copy['dialer-proxy'];
+      return copy;
+    }
+    return fixDialerProxy(proxy, renameMap, normalizedProxyNames);
+  });'''),
+    ('function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {', 'function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs, subscriptionRenames = new Map()) {'),
+    ('''  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const customPrefix = '自建-';
+  const customProxies = [];
+
+  for (const proxy of customProxyList) {
+    const normalized = normalizeProxyName(proxy);
+    let name = normalized.name;
+    while (usedNames.has(name)) {
+      name = normalizeProxyName({ name: `${customPrefix}${name}` }).name.replace(`${customPrefix} `, customPrefix);
+    }
+    usedNames.add(name);
+
+    let customProxy = name === normalized.name ? normalized : { ...normalized, name };
+    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
+    }
+    customProxies.push(customProxy);
+  }
+''', '''  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const reserved = reservedPolicyNames();
+  const customPrefix = '自建-';
+  const customProxies = [];
+  const customRenames = new Map();
+  const candidates = customProxyList.map((proxy) => {
+    const matches = nodeGroupDefinitions.filter((definition) => definition.regex.test(toMatchableName(proxy.name)));
+    return { proxy, matches, normalized: normalizeProxyName(proxy, true, matches) };
+  });
+  const naturalNames = new Set(candidates.flatMap(({ proxy, normalized }) => [proxy.name, normalized.name]));
+
+  for (const { proxy, normalized, matches } of candidates) {
+    let name = normalized.name;
+    if (usedNames.has(name) || reserved.has(name)) {
+      const prefix = name === '智能选择' ? '节点-' : customPrefix;
+      do {
+        name = normalizeProxyName({ name: `${prefix}${name}` }, true, matches).name.replace(`${prefix} `, prefix);
+      } while (usedNames.has(name) || reserved.has(name) || naturalNames.has(name));
+    }
+    usedNames.add(name);
+    nodeGroupMatchCache.set(name, matches);
+    if (!customRenames.has(proxy.name)) customRenames.set(proxy.name, name);
+
+    let customProxy = name === normalized.name ? normalized : { ...normalized, name };
+    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
+    }
+    customProxies.push(customProxy);
+  }
+
+  if (!chainEnabled) {
+    for (let index = 0; index < customProxies.length; index++) {
+      const proxy = customProxies[index];
+      const target = proxy['dialer-proxy'];
+      const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
+      if (assigned === undefined) continue;
+      if (assigned === proxy.name) {
+        const copy = { ...proxy };
+        delete copy['dialer-proxy'];
+        customProxies[index] = copy;
+      } else if (assigned !== target) {
+        customProxies[index] = { ...proxy, 'dialer-proxy': assigned };
+      }
+    }
+  }
+'''),
+    ('''  const filteredProxies = filterAndNormalizeProxies(config);
+
+  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);''', '''  const subscriptionRenames = new Map();
+  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);
+
+  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(
+    filteredProxies,
+    customProxyConfigs,
+    subscriptionRenames,
+  );'''),
+]
+
+
 def patch_node_cleanup(text, path):
-    if 'const nodeGroupDefinitions = [' not in text or 'const strippedName = toMatchableName(originalName);' not in text:
-        if NODE_CLEANUP_HELPER in text or NODE_CLEANUP_NEW in text:
+    if 'const nodeGroupDefinitions = [' not in text:
+        if 'function reservedPolicyNames()' in text:
             raise RuntimeError(f'{path}: node cleanup layout changed')
         return text
-    marker = 'function filterAndNormalizeProxies(config) {'
-    if NODE_CLEANUP_NEW not in text:
-        if text.count(NODE_CLEANUP_OLD) != 1 or text.count(marker) != 1 or NODE_CLEANUP_HELPER in text:
-            raise RuntimeError(f'{path}: node cleanup anchor missing or ambiguous')
-        text = text.replace(NODE_CLEANUP_OLD, NODE_CLEANUP_NEW, 1)
+    if 'const strippedName = toMatchableName(originalName);' not in text and 'function reservedPolicyNames()' not in text:
+        raise RuntimeError(f'{path}: unsupported node cleanup normalization')
+    for before, after in NODE_CLEANUP_REPLACEMENTS:
+        if text.count(after) == 1 and before not in text:
+            continue
+        # Some original strings are substrings of the new replacement, so a
+        # unique complete new anchor is sufficient only if it is unchanged.
+        if text.count(after) == 1:
+            remainder = text.replace(after, '', 1)
+            if before not in remainder:
+                continue
+        if text.count(before) != 1 or after in text:
+            raise RuntimeError(f'{path}: node cleanup anchor missing or ambiguous: {before[:70]}')
+        text = text.replace(before, after, 1)
+    marker = 'function filterAndNormalizeProxies(config, renameMap = new Map()) {'
+    if NODE_CLEANUP_HELPER not in text:
+        if text.count(marker) != 1 or 'function reservedPolicyNames()' in text:
+            raise RuntimeError(f'{path}: node cleanup helper anchor missing or ambiguous')
         position = text.index(marker)
         comment_start = text.rfind('/**', 0, position)
         if comment_start == -1 or not text[comment_start:position].rstrip().endswith('*/'):
             raise RuntimeError(f'{path}: node cleanup documentation anchor missing')
         text = text[:comment_start] + NODE_CLEANUP_HELPER + '\n' + text[comment_start:]
-    if text.count(NODE_CLEANUP_NEW) != 1 or text.count(NODE_CLEANUP_HELPER) != 1:
-        raise RuntimeError(f'{path}: node cleanup patch incomplete')
+    if text.count(NODE_CLEANUP_HELPER) != 1:
+        raise RuntimeError(f'{path}: duplicate node cleanup helper')
     return text
 
 

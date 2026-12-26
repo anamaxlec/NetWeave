@@ -297,6 +297,97 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assert(group.proxies.includes(proxy.name) && !group.proxies.includes(group.name));
     h.assertEqual(out.proxies.find((p) => p.server === 'group-relay.example.com')['dialer-proxy'], proxy.name);
   });
+  h.test('合成名称不应重新绑定已过滤的中转节点', () => {
+    const cfg = fx.minimalSubscription();
+    const raw = cfg.proxies[0];
+    cfg.proxies.push(
+      { ...raw, name: '链式落地', server: 'alias-self.example.com', 'dialer-proxy': '节点-链式落地' },
+      { name: '节点-链式落地', type: 'direct' },
+    );
+    const out = withOptions(api, { 过滤非地区节点: false }, () => api.main(cfg));
+    const proxy = out.proxies.find((p) => p.server === 'alias-self.example.com');
+    h.assert(proxy, '订阅原始节点仍保留');
+    h.assert(proxy.name !== '节点-链式落地', '不得复用已过滤节点的原名');
+    h.assert(!('dialer-proxy' in proxy), '被过滤的中转目标应移除');
+  });
+  h.test('旧空格归一化去重与新增不可见字符清理的碰撞分开处理', () => {
+    for (const reversed of [false, true]) {
+      const cfg = fx.minimalSubscription();
+      const raw = cfg.proxies[0];
+      const entries = [
+        { ...raw, name: 'H\u200BK 99', server: 'invisible-order.example.com' },
+        { ...raw, name: 'HK 99', server: 'first-clean.example.com' },
+        { ...raw, name: 'HK  99', server: 'second-clean.example.com' },
+      ];
+      if (reversed) entries.reverse();
+      cfg.proxies.push(...entries, {
+        ...raw,
+        name: 'HK order relay',
+        server: 'order-relay.example.com',
+        'dialer-proxy': 'HK  99',
+      });
+      const out = api.main(cfg);
+      const clean = out.proxies.filter((p) => /^(first|second)-clean\.example\.com$/.test(p.server));
+      h.assertEqual(clean.length, 1, '两种旧空格形式仍只保留首个');
+      h.assert(out.proxies.some((p) => p.server === 'invisible-order.example.com'));
+      h.assertEqual(out.proxies.find((p) => p.server === 'order-relay.example.com')['dialer-proxy'], clean[0].name);
+    }
+  });
+  h.test('原始节点匹配缓存不能被另一个节点标准化名称覆盖', () => {
+    const cfg = fx.minimalSubscription();
+    const raw = cfg.proxies[0];
+    cfg.proxies.push(
+      { ...raw, name: '原生🇭🇰\u200BIP', server: 'not-home.example.com' },
+      { ...raw, name: '🇭🇰 原生IP', server: 'home-real.example.com' },
+    );
+    const out = api.main(cfg);
+    const home = groupByName(out['proxy-groups'], '家宽节点');
+    const first = out.proxies.find((p) => p.server === 'not-home.example.com');
+    const second = out.proxies.find((p) => p.server === 'home-real.example.com');
+    h.assert(first && second && home, '两节点以及家宽组应存在');
+    h.assert(
+      home.proxies.includes(second.name) && !home.proxies.includes(first.name),
+      '原始家宽匹配不得被标准化名称覆盖',
+    );
+  });
+  h.test('订阅重命名映射延续到自建节点中转，且不覆盖链式代理显式选项', () => {
+    const customApi = loadScript(scriptFile, (code) =>
+      code.replace(
+        'const customProxyConfigs = [];',
+        `const customProxyConfigs = [{ name: '自建引用', type: 'ss', server: 'custom-ref.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '低\\u200B倍率节点' }];`,
+      ),
+    );
+    const cfg = fx.minimalSubscription();
+    const raw = cfg.proxies[0];
+    cfg.proxies.push({ ...raw, name: '低\u200B倍率节点', server: 'custom-target.example.com' });
+    const out = customApi.main(cfg);
+    const target = out.proxies.find((p) => p.server === 'custom-target.example.com');
+    const custom = out.proxies.find((p) => p.server === 'custom-ref.example.com');
+    h.assert(target && custom);
+    h.assertEqual(custom['dialer-proxy'], target.name);
+    const chained = withOptions(customApi, { 链式代理: true }, () => customApi.main(cfg));
+    h.assertEqual(chained.proxies.find((p) => p.server === 'custom-ref.example.com')['dialer-proxy'], '链式中转');
+  });
+  h.test('自建节点清理重名不与策略组冲突，自建中转同步最终名称', () => {
+    const customApi = loadScript(scriptFile, (code) =>
+      code.replace(
+        'const customProxyConfigs = [];',
+        `const customProxyConfigs = [
+        { name: '低\\u200B倍率节点', type: 'ss', server: 'custom-collision.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x' },
+        { name: '自建中转测试', type: 'ss', server: 'custom-relay.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '低\\u200B倍率节点' },
+      ];`,
+      ),
+    );
+    const out = customApi.main(fx.minimalSubscription());
+    const proxy = out.proxies.find((p) => p.server === 'custom-collision.example.com');
+    const group = groupByName(out['proxy-groups'], '低倍率节点');
+    const relay = out.proxies.find((p) => p.server === 'custom-relay.example.com');
+    h.assert(proxy && group && relay);
+    h.assert(proxy.name !== group.name && !proxy.name.includes('\u200B'));
+    h.assert(group.proxies.includes(proxy.name) && !group.proxies.includes(group.name));
+    h.assertEqual(relay['dialer-proxy'], proxy.name);
+    verifyOutputInvariants(h, api, out, '自建清理碰撞');
+  });
   h.test('节点名含零宽字符：输出前剥离，地区/过滤/dialer-proxy 均正常', () => {
     const zw = fx.withInvisibleChars;
     const out = api.main(fx.invisibleCharsSubscription());
