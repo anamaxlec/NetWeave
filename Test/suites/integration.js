@@ -212,6 +212,49 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       });
     });
   }
+  h.test('SofaScore 分流：默认关闭，启用后独立路由且可选直连', () => {
+    const domains = ['sofascore.com', 'sofascore.app', 'sofascore.ro', 'sofascore.com.tr'];
+    const routes = domains.map((domain) => `DOMAIN-SUFFIX,${domain},SofaScore`);
+    h.assertEqual(api.ruleOptionsEnable.SofaScore, false);
+    if (api.Compatible_With_Bettbox) {
+      h.assert(api.Compatible_With_Bettbox.policyGroupOptions.includes('SofaScore'));
+      h.assertEqual(api.ruleOptionsEnable.SofaScore添加所有节点, false);
+    }
+    const disabled = api.main(fx.typicalSubscription());
+    h.assert(!groupByName(disabled['proxy-groups'], 'SofaScore'));
+    h.assert(!disabled.rules.some((rule) => rule.endsWith(',SofaScore')));
+    const enabled = withOptions(api, { SofaScore: true }, () => api.main(fx.typicalSubscription()));
+    const group = groupByName(enabled['proxy-groups'], 'SofaScore');
+    h.assert(group);
+    h.assertEqual(group.type, 'select');
+    h.assertEqual(group.proxies[0], '默认代理');
+    h.assert(group.proxies.includes('直连'));
+    for (const route of routes) {
+      h.assertEqual(enabled.rules.filter((rule) => rule === route).length, 1, route);
+      h.assert(enabled.rules.indexOf(route) < enabled.rules.indexOf('RULE-SET,geolocation-!cn,默认代理'), route);
+    }
+    h.assertDeep(
+      enabled.rules.filter((rule) => !routes.includes(rule)),
+      disabled.rules,
+    );
+    h.assertDeep(enabled['rule-providers'], disabled['rule-providers']);
+    h.assertDeep(enabled.dns, disabled.dns);
+    verifyOutputInvariants(h, api, enabled, 'SofaScore 启用');
+    const minimal = withOptions(api, { SofaScore: true, 极简国内外分流模式: true }, () =>
+      api.main(fx.typicalSubscription()),
+    );
+    h.assert(!groupByName(minimal['proxy-groups'], 'SofaScore'));
+    h.assert(!minimal.rules.some((rule) => rule.endsWith(',SofaScore')));
+  });
+  if (api.Compatible_With_Bettbox) {
+    h.test('SofaScore 独立展开节点：只影响开启的分流组', () =>
+      withOptions(api, { SofaScore: true, SofaScore添加所有节点: true, 分流组添加所有节点: false }, () => {
+        const out = api.main(fx.minimalSubscription());
+        h.assert(groupByName(out['proxy-groups'], 'SofaScore').proxies.includes('🇭🇰 香港 A'));
+        h.assert(!groupByName(out['proxy-groups'], 'Google').proxies.includes('🇭🇰 香港 A'));
+      }),
+    );
+  }
   // ---------------- 节点过滤与标准化 ----------------
   h.section('集成测试 · 节点过滤与标准化');
   h.test('节点过滤与标准化：剔除无效节点、保留有效节点并补国旗', () => {
