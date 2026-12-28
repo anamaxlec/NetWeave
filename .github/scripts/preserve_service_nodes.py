@@ -17,6 +17,9 @@ def once(text, before, after, path):
 
 
 def expansion_anchors(text):
+    if 'const functionalGroupConfigs = [' in text:
+        old = '    const functionalGroupProxies = svc.reject'
+        return old, '    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];\n' + old, '...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),', '...(addAllNodes ? allProxyNames : []),'
     old_line, new_line = OLD_LINE, NEW_LINE
     old_member, new_member = OLD_MEMBER, NEW_MEMBER
     if 'const functionalGroupProxies = svc.includeAll' in text:
@@ -27,18 +30,23 @@ def expansion_anchors(text):
     return old_line, new_line, old_member, new_member
 
 
+def registration(text):
+    return REGISTER.replace('for (const svc of serviceConfigs)', 'for (const svc of functionalGroupConfigs)').replace('!svc.includeAll && !svc.reject && !svc.isNodeGroup', '!svc.reject') if 'const functionalGroupConfigs = [' in text else REGISTER
+
+
 def patch_js(text, path):
     old_line, new_line, old_member, new_member = expansion_anchors(text)
+    register = registration(text)
     old_register = REGISTER.replace(' && !svc.isNodeGroup', '')
     if old_register in text:
         text = once(text, old_register, REGISTER, path)
-    if REGISTER not in text:
-        text = once(text, ANCHOR, ANCHOR + '\n\n' + REGISTER, path)
+    if register not in text:
+        text = once(text, ANCHOR, ANCHOR + '\n\n' + register, path)
     if new_line not in text:
         text = once(text, old_line, new_line, path)
     if new_member not in text:
         text = once(text, old_member, new_member, path)
-    if any(text.count(part) != 1 for part in (REGISTER, new_line, new_member)):
+    if any(text.count(part) != 1 for part in (register, new_line, new_member)):
         raise RuntimeError(f'{path}: missing or duplicate per-service expansion patch')
     if old_member in text:
         raise RuntimeError(f'{path}: stale global-only node expansion')

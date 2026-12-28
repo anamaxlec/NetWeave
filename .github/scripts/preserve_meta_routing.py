@@ -138,7 +138,7 @@ def dedicated_script_block(service):
 
 
 def patch_full_script(text):
-    start = text.index('const serviceConfigs = [\n')
+    start = text.index('const functionalGroupConfigs = [\n' if 'const functionalGroupConfigs = [' in text else 'const serviceConfigs = [\n')
     end = text.index('\n];', start) + 1
     section = text[start:end]
     google = "  {\n    name: 'Google',\n"
@@ -154,7 +154,7 @@ def patch_full_script(text):
             # Concord full originally ships without these standalone groups.
             section = section.replace(google, dedicated_script_block(service) + google, 1)
             text = text[:start].replace('  Google: true,', f'  {name}: true,\n  Google: true,', 1) + text[start:]
-            start = text.index('const serviceConfigs = [\n')
+            start = text.index('const functionalGroupConfigs = [\n' if 'const functionalGroupConfigs = [' in text else 'const serviceConfigs = [\n')
             end = text.index('\n];', start) + 1
         block = append_script_routes(pattern.search(section)[0], service_routes(service))
         # Existing Concord groups from older NetWeave builds omit the .mrs suffix.

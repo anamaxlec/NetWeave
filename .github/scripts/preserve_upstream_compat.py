@@ -270,6 +270,8 @@ def patch_concord_smart_group_name(path):
     legacy_anchor = '  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);'
     patched_anchor = next(after for before, after in NODE_CLEANUP_REPLACEMENTS if legacy_anchor in before)
     anchors = [anchor for anchor in (legacy_anchor, patched_anchor) if text.count(anchor) == 1]
+    if 'const nodeGroupConfigs = [' in text:
+        return
     if text.count('function reserveSmartGroupName(') == 0:
         if text.count(marker) != 1 or len(anchors) != 1 or call in text:
             raise RuntimeError(f'{path}: unsupported Concord smart group name guard layout')
@@ -290,7 +292,22 @@ DNS_OVERLAP_GUARD = """    // NetWeave: FCM / Microsoft 优先于 Google / AI；
 """
 
 
+SPLIT_DNS_OVERLAP_ANCHOR = '    if (!svc.reject && !svc.direct && svc.providers) {'
+SPLIT_DNS_OVERLAP_GUARD = """    if (
+      !svc.reject &&
+      !svc.direct &&
+      svc.providers &&
+      !(svc.name === 'Google' && ruleOptionsEnable.FCM) &&
+      !(svc.name === 'AI' && ruleOptionsEnable.Microsoft)
+    ) {"""
+
+
 def patch_dns_policy_overlap(text, path):
+    if 'const functionalGroupConfigs = [' in text:
+        anchor, guard = SPLIT_DNS_OVERLAP_ANCHOR, SPLIT_DNS_OVERLAP_GUARD
+        if text.count(anchor) + text.count(guard) != 1:
+            raise RuntimeError(f'{path}: unsupported functional DNS policy layout')
+        return text.replace(anchor, guard, 1)
     start = text.find('function buildRuleSetDnsPolicy() {')
     if start == -1:
         raise RuntimeError(f'{path}: upstream DNS policy builder not found')
@@ -628,7 +645,93 @@ NODE_CLEANUP_REPLACEMENTS = [
 ]
 
 
+def patch_split_node_cleanup(text, path):
+    def unique(before, after):
+        nonlocal text
+        if text.count(after) == 1 and before not in text.replace(after, '', 1):
+            return
+        if text.count(before) != 1:
+            raise RuntimeError(f'{path}: new node cleanup anchor missing or ambiguous: {before[:80]}')
+        text = text.replace(before, after, 1)
+
+    if 'function reservedPolicyNames()' in text:
+        markers = (
+            'function reservedPolicyNames()',
+            'function filterAndNormalizeProxies(config, renameMap = new Map())',
+            'const candidates = filteredCandidates;',
+            'const legacyWinners = new Map();',
+            'const resolveCustomDialers = (emittedGroups) => {',
+            'resolveCustomDialers(proxyGroups);',
+            'const proxies = [...mappedProxies, ...customProxies, ...directProxies];',
+        )
+        if any(text.count(marker) != 1 for marker in markers):
+            raise RuntimeError(f'{path}: incomplete split node cleanup')
+        return text
+    helper = NODE_CLEANUP_HELPER.replace(
+        '...serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name)',
+        '...[...baseGroups, ...functionalGroupConfigs].filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name)',
+    ).replace('nodeGroupDefinitions', 'nodeGroupConfigs')
+    unique('function normalizeProxyName(proxy) {', 'function normalizeProxyName(proxy, stripInvisible = true, originalMatches = null) {')
+    unique('  const strippedName = toMatchableName(originalName);', '  const strippedName = stripInvisible ? toMatchableName(originalName) : originalName;')
+    unique('  const matchedNodeGroups = getMatchedNodeGroups(strippedName);', '  const matchedNodeGroups = originalMatches ?? getMatchedNodeGroups(toMatchableName(originalName));')
+    unique('  if (normalizedName !== originalName) {', '  if (originalMatches === null && normalizedName !== originalName) {')
+    anchor = 'function filterAndNormalizeProxies(config) {'
+    if text.count(anchor) != 1:
+        raise RuntimeError(f'{path}: new filter function anchor missing')
+    idx = text.rfind('/**', 0, text.index(anchor))
+    text = text[:idx] + helper + '\n' + text[idx:]
+    unique(anchor, 'function filterAndNormalizeProxies(config, renameMap = new Map()) {')
+    unique('    normalizedCandidates.push({ rawName: proxy.name, proxy: normalizeProxyName(proxy) });', '''    const matches = nodeGroupConfigs.filter((definition) => definition.regex.test(toMatchableName(proxy.name)));
+    normalizedCandidates.push({
+      rawProxy: proxy,
+      matches,
+      legacyName: normalizeProxyName(proxy, false, matches).name,
+      normalized: normalizeProxyName(proxy, true, matches),
+    });''')
+    unique('  const filteredCandidates = normalizedCandidates.filter(({ proxy }) => {\n    const matchedNodeGroups = getMatchedNodeGroups(proxy.name);','  const filteredCandidates = normalizedCandidates.filter(({ normalized: proxy, matches: matchedNodeGroups }) => {')
+    anchor = '  const renameMap = new Map();'
+    if text.count(anchor) != 1 or text.count('  const uniqueNames = new Set();') != 1:
+        raise RuntimeError(f'{path}: unsupported split name allocation layout')
+    old_start = text.index(anchor, text.index('function filterAndNormalizeProxies('))
+    old_end = text.index('  const normalizedProxyNames = new Set', old_start)
+    block = NODE_CLEANUP_NEW
+    a, b = block.index('  const candidates = filteredRawProxies.map('), block.index('  const naturalNames')
+    block = block[:a] + '  const candidates = filteredCandidates;\n' + block[b:]
+    block = block.replace('originalProxies.map((proxy) => proxy.name)', 'originalProxies.map((proxy) => proxy?.name)').replace('customProxyConfigs.map((proxy) => proxy.name)', 'customProxyConfigs.map((proxy) => proxy?.name)')
+    text = text[:old_start] + block + '\n' + text[old_end:]
+    before, after = NODE_CLEANUP_REPLACEMENTS[6]
+    unique(before, after)
+    before, after = NODE_CLEANUP_REPLACEMENTS[7]
+    unique(before, after)
+    old_start = text.index('  const usedNames = new Set', text.index('function buildCustomGroup('))
+    old_end = text.index('  const customProxyNames = customProxies.map', old_start)
+    body = NODE_CLEANUP_REPLACEMENTS[8][1].replace('nodeGroupDefinitions','nodeGroupConfigs')
+    body = body.replace('customProxyList.map((proxy) => {', '''customProxyList.map((proxy, index) => {
+    if (typeof proxy?.name !== 'string' || !proxy.name.trim()) {
+      throw new Error(`自定义节点配置无效：第 ${index + 1} 个节点缺少有效的 name`);
+    }''')
+    # Previously approved behavior: explicit custom relays are preserved; now
+    # reject missing targets (rather than silently connecting directly).
+    body=body.replace('      if (assigned === undefined) continue;', '''      if (assigned === undefined) {
+        if (target && !policyTargets.has(target) && !plannedDialers.has(target)) {
+          throw new Error(`自建节点「${proxy.name}」的中转「${target}」不存在，请明确指定有效的中转节点或策略组`);
+        }
+        if (target) affected.push({ proxy, target });
+        continue;
+      }''')
+    text = text[:old_start] + body + '\n' + text[old_end:]
+    for before, after in NODE_CLEANUP_REPLACEMENTS[9:12]:
+        unique(before, after)
+    before = '  const proxies = [...mappedProxies, ...customProxies, ...directProxies];\n  const proxyGroups = ['
+    if text.count(before) != 1:
+        raise RuntimeError(f'{path}: proxies before group anchor missing')
+    text = text.replace(before, '  const proxyGroups = [', 1)
+    unique('  validateUniqueNames(proxies, proxyGroups);','  resolveCustomDialers(proxyGroups);\n  const proxies = [...mappedProxies, ...customProxies, ...directProxies];\n  validateUniqueNames(proxies, proxyGroups);')
+    return text
+
 def patch_node_cleanup(text, path):
+    if "const nodeGroupConfigs = [" in text:
+        return patch_split_node_cleanup(text, path)
     if 'const nodeGroupDefinitions = [' not in text:
         if 'function reservedPolicyNames()' in text:
             raise RuntimeError(f'{path}: node cleanup layout changed')

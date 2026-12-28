@@ -262,8 +262,10 @@ https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Config/mihomoConfigLit
 
 - 手动选择 / 自动选择（Mihomo）/ 智能选择（Concord）
 - 各类独立分流策略组
-- 生成地区自动选择组（Mihomo）/ 地区智能选择组（Concord）
-- 隐藏地区手动选择组
+- 生成节点自动选择组（Mihomo）/ 生成节点智能选择组（Concord）
+- 隐藏节点手动选择组
+
+> 上游将原“地区”相关开关统一改名为“节点”，更新后如曾手动设置，请检查新开关；基础局域网共享（allow-lan）现在默认关闭。未启用链式代理时，NetWeave 仍保留有效的显式自定义中转，不能解析或形成循环的中转会明确报错。
 - 独立启用低倍率节点、高倍率节点、家宽节点策略组
 - 过滤高倍率或非地区节点
 - 屏蔽国外 QUIC

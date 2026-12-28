@@ -128,7 +128,7 @@ def detach_github_from_microsoft_js(text):
 
 def normalize_js_service_order(text):
     """Put dedicated service groups ahead of generic Google/AI even if upstream adds one."""
-    start = text.find('const serviceConfigs = [')
+    start = text.find('const functionalGroupConfigs = [' if 'const functionalGroupConfigs = [' in text else 'const serviceConfigs = [')
     end = text.find('\n];', start)
     if start == -1 or end == -1:
         raise RuntimeError('mihomoScript.js: serviceConfigs boundaries missing')
