@@ -358,10 +358,29 @@ def patch_low_rate_token(text):
     )
 
 
+
+def ensure_adblock_default_pass(text, path):
+    """Keep the AdBlock selector and its manual reject choices, with PASS first."""
+    if 'RULE-SET,category-ads,AdBlock' not in text:
+        return text
+    old = "['REJECT', 'REJECT-DROP', 'PASS']"
+    new = "['PASS', 'REJECT', 'REJECT-DROP']"
+    if path.suffix == '.js':
+        prefix = '? '
+        old, new = prefix + old, prefix + new
+    else:
+        prefix = 'proxies_reject: &proxies_reject { proxies: '
+        old, new = prefix + old + ' }', prefix + new + ' }'
+    if text.count(old) + text.count(new) != 1:
+        raise RuntimeError(f'{path}: unexpected AdBlock selector layout')
+    return text.replace(old, new, 1)
+
+
 def main():
     for path in [*Path('Script').glob('*.js'), *Path('Config').glob('*.yaml')]:
         source = path.read_text(encoding='utf-8')
         updated = patch_low_rate_token(ensure_bilibili_direct(remove_bilibili_pcdn_blocks(source), path))
+        updated = ensure_adblock_default_pass(updated, path)
         if updated != source:
             path.write_text(updated, encoding='utf-8')
 
