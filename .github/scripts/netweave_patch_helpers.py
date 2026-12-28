@@ -153,14 +153,14 @@ def ensure_static_tw(text, path):
 
 def _full_script_region_bounds(text, path):
     """Recognize the legacy region array or the unified node-group array."""
-    markers = list(re.finditer(r'(?m)^const (regionDefinitions|nodeGroupDefinitions) = \[\s*$', text))
+    markers = list(re.finditer(r'(?m)^const (regionDefinitions|nodeGroupDefinitions|nodeGroupConfigs) = \[\s*$', text))
     if len(markers) != 1:
         raise RuntimeError(f'{path}: expected exactly one known region definition array')
     start = markers[0].start()
     end = text.find('\n];', start)
     if end == -1:
         raise RuntimeError(f'{path}: region definition array closing boundary missing')
-    return start, end, markers[0].group(1) == 'nodeGroupDefinitions'
+    return start, end, markers[0].group(1) != 'regionDefinitions'
 
 
 def ensure_full_script_tw(text, path):
@@ -353,7 +353,7 @@ def ensure_fcm_preferred_exit_before_selected(text, path):
     # The nearest recognized loop before the catch-all builds the service groups.
     loop_start = max(
         text.rfind(f'  for (const svc of {name}) {{', 0, loop_end)
-        for name in ('serviceConfigs', 'serviceGroupConfigs')
+        for name in ('serviceConfigs', 'serviceGroupConfigs', 'functionalGroupConfigs')
     )
     if loop_start == -1:
         raise RuntimeError(f'{path}: service group construction loop not found')

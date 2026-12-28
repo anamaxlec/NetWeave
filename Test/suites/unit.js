@@ -205,18 +205,18 @@ function runUnitTests(h, api) {
       /自定义节点配置无效：第 2 个节点缺少有效的 name/,
     );
   });
-  h.test('未启用链式代理：移除自定义节点的 dialer-proxy 参数', () => {
+  h.test('未启用链式代理：延后解析保留有效自定义中转，无效引用明确报错', () => {
+    const relay = mkCustomProxy('🇭🇰 香港 01');
     const r = api.buildCustomGroup(
-      [mkCustomProxy('🇭🇰 香港 01')],
-      [
-        { ...mkCustomProxy('自建-落地'), 'dialer-proxy': '香港 01' },
-        { ...mkCustomProxy('自建-备用'), 'dialer-proxy': '不存在的目标' },
-        mkCustomProxy('自建-无引用'),
-      ],
+      [relay],
+      [{ ...mkCustomProxy('自建-落地'), 'dialer-proxy': '香港 01' }, mkCustomProxy('自建-无引用')],
+      new Map([['香港 01', relay.name]]),
     );
-    h.assert(!('dialer-proxy' in r.customProxies[0]), '应移除 dialer-proxy');
-    h.assert(!('dialer-proxy' in r.customProxies[1]), '应移除无法解析的 dialer-proxy');
-    h.assert(!('dialer-proxy' in r.customProxies[2]), '原本无 dialer-proxy 不受影响');
+    r.resolveCustomDialers([]);
+    h.assertEqual(r.customProxies[0]['dialer-proxy'], relay.name);
+    h.assert(!('dialer-proxy' in r.customProxies[1]));
+    const invalid = api.buildCustomGroup([relay], [{ ...mkCustomProxy('自建-备用'), 'dialer-proxy': '不存在的目标' }]);
+    h.assertThrows(() => invalid.resolveCustomDialers([]), /中转.*不存在/);
   });
 
   h.section('单元测试 · fixDialerProxy（dialer-proxy 引用修复）');

@@ -16,7 +16,7 @@ class ServiceNodesPatchTest(unittest.TestCase):
             with self.subTest(path=str(path)):
                 original = (ROOT / path).read_text(encoding='utf-8')
                 self.assertEqual(service_nodes.patch_js(original, path), original)
-                upstream = original.replace('\n\n' + service_nodes.REGISTER, '', 1)
+                upstream = original.replace('\n\n' + service_nodes.registration(original), '', 1)
                 old_line, new_line, old_member, new_member = service_nodes.expansion_anchors(original)
                 upstream = upstream.replace(new_line, old_line, 1).replace(new_member, old_member, 1)
                 self.assertNotEqual(upstream, original)
@@ -37,7 +37,8 @@ class ServiceNodesPatchTest(unittest.TestCase):
     def test_duplicate_registration_rejected(self):
         path = service_nodes.JS_FILES[0]
         original = (ROOT / path).read_text(encoding='utf-8')
-        duplicate = original.replace(service_nodes.REGISTER, service_nodes.REGISTER + '\n' + service_nodes.REGISTER, 1)
+        register = service_nodes.registration(original)
+        duplicate = original.replace(register, register + '\n' + register, 1)
         with self.assertRaises(RuntimeError):
             service_nodes.patch_js(duplicate, path)
 

@@ -41,6 +41,8 @@ def patch_js_text(text, path):
         text = replace_once(text, marker, marker + toggle, path)
 
     begin_marker = "const serviceConfigs = [\n  ...baseGroups,\n"
+    if "const functionalGroupConfigs = [\n" in text:
+        begin_marker = "const functionalGroupConfigs = [\n"
     start = text.find(begin_marker)
     end = text.find("\n];", start)
     if start < 0 or end < 0:

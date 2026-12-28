@@ -27,6 +27,7 @@ from preserve_upstream_compat import (
     patch_low_rate_token,
     patch_node_cleanup, NODE_CLEANUP_REPLACEMENTS, NODE_CLEANUP_HELPER,
     patch_concord_smart_group_name, SMART_GROUP_NAME_GUARD,
+    SPLIT_DNS_OVERLAP_ANCHOR, SPLIT_DNS_OVERLAP_GUARD,
     UPSTREAM_LOW_RATE_FRAGMENT,
     NETWEAVE_LOW_RATE_FRAGMENT,
 )
@@ -51,18 +52,41 @@ class NetWeavePatchTests(unittest.TestCase):
         for path in (ROOT / 'Script').glob('*.js'):
             current = path.read_text(encoding='utf-8')
             self.assertEqual(patch_node_cleanup(current, path), current)
-            upstream = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1)
-            for before, after in reversed(NODE_CLEANUP_REPLACEMENTS):
-                self.assertEqual(upstream.count(after), 1)
-                upstream = upstream.replace(after, before, 1)
-            self.assertNotEqual(upstream, current)
-            self.assertEqual(patch_node_cleanup(upstream, path), current)
-            with self.assertRaises(RuntimeError):
-                patch_node_cleanup(upstream.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
+            if 'const nodeGroupConfigs = [' in current:
+                with self.assertRaises(RuntimeError):
+                    patch_node_cleanup(current.replace('resolveCustomDialers(proxyGroups);', ''), path)
+            else:
+                upstream = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1)
+                for before, after in reversed(NODE_CLEANUP_REPLACEMENTS):
+                    self.assertEqual(upstream.count(after), 1)
+                    upstream = upstream.replace(after, before, 1)
+                self.assertEqual(patch_node_cleanup(upstream, path), current)
+                with self.assertRaises(RuntimeError):
+                    patch_node_cleanup(upstream.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
+
+    def test_fresh_split_node_cleanup_replay(self):
+        source = (ROOT / 'Test/fixtures/split-node-cleanup.txt').read_text()
+        path = Path('Script/mihomoScript.js')
+        patched = patch_node_cleanup(source, path)
+        self.assertIn('const legacyWinners = new Map();', patched)
+        self.assertIn('resolveCustomDialers(proxyGroups);', patched)
+        self.assertEqual(patched.count('const proxies = [...mappedProxies, ...customProxies, ...directProxies];'), 1)
+        self.assertEqual(patch_node_cleanup(patched, path), patched)
+        with self.assertRaises(RuntimeError):
+            patch_node_cleanup(source.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
 
     def test_fresh_concord_cleanup_then_smart_guard_replay(self):
         for name in ('concordScript.js', 'concordScriptLite.js'):
             current = (ROOT / 'Script' / name).read_text(encoding='utf-8')
+            if 'const nodeGroupConfigs = [' in current:
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / name
+                    path.write_text(current, encoding='utf-8')
+                    patch_concord_smart_group_name(path)
+                    self.assertEqual(path.read_text(), current)
+                    self.assertNotIn('function reserveSmartGroupName(', current)
+                    self.assertIn('function reservedPolicyNames()', current)
+                continue
             before = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1)
             for old, new in reversed(NODE_CLEANUP_REPLACEMENTS):
                 before = before.replace(new, old, 1)
@@ -111,9 +135,12 @@ class NetWeavePatchTests(unittest.TestCase):
     def test_full_dns_policy_overlap_replay_is_idempotent(self):
         for name in ('mihomoScript.js', 'concordScript.js'):
             path = ROOT / 'Script' / name
-            source = path.read_text(encoding='utf-8').replace(DNS_OVERLAP_GUARD, '')
+            current = path.read_text(encoding='utf-8')
+            guard = SPLIT_DNS_OVERLAP_GUARD if 'const functionalGroupConfigs = [' in current else DNS_OVERLAP_GUARD
+            source = current.replace(guard, SPLIT_DNS_OVERLAP_ANCHOR if guard == SPLIT_DNS_OVERLAP_GUARD else '')
             patched = patch_dns_policy_overlap(source, path)
-            self.assertIn(DNS_OVERLAP_GUARD, patched)
+            self.assertIn(guard, patched)
+            self.assertEqual(current, patched)
             self.assertEqual(patch_dns_policy_overlap(patched, path), patched)
 
     def test_dns_replay_supports_nested_and_flat_upstream_anchors(self):

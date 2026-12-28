@@ -1,0 +1,238 @@
+// Extracted upstream refactor fixture: 9287874; only anchors used by downstream replay.
+const nodeGroupConfigs = [
+];
+const functionalGroupConfigs = [
+];
+/**
+ * 标准化节点名称：剥离零宽/不可见字符、补全地区国旗、折叠多余空格，并预缓存匹配结果
+ * 剥离后为空白（如名称仅含零宽/不可见字符）时保留原名兜底，避免空节点名进入配置
+ *
+ * @param {object} proxy 代理节点配置对象（需含 name 字段）
+ */
+function normalizeProxyName(proxy) {
+  const originalName = proxy.name;
+  const strippedName = toMatchableName(originalName);
+  if (!strippedName.trim()) return proxy;
+
+  const flag = strippedName.match(flagRegex)?.[0];
+
+  const nameWithoutFlag = (flag ? strippedName.replace(flag, '') : strippedName).replace(/\s+/g, ' ').trim();
+
+  const matchedNodeGroups = getMatchedNodeGroups(strippedName);
+
+  const regionFlag = flag || matchedNodeGroups.find((nodeGroup) => nodeGroup.flag)?.flag;
+
+  const normalizedName = regionFlag
+    ? nameWithoutFlag
+      ? `${regionFlag} ${nameWithoutFlag}`
+      : regionFlag
+    : nameWithoutFlag;
+
+  if (normalizedName !== originalName) {
+    nodeGroupMatchCache.set(normalizedName, matchedNodeGroups);
+  }
+
+  return normalizedName === originalName ? proxy : { ...proxy, name: normalizedName };
+}
+
+/**
+ * 修复 dialer-proxy 引用：目标被重命名则更新，为空、被移除、不存在或指向自身则删除引用
+ *
+ * @param {object} proxy 代理节点配置对象
+ * @param {Map<string, string>} renameMap 旧名称到标准化后新名称的映射
+ * @param {Set<string>} normalizedProxyNames 标准化后仍保留的节点名称集合
+ */
+function fixDialerProxy(proxy, renameMap, normalizedProxyNames) {
+  const rawTarget = proxy['dialer-proxy'];
+  if (rawTarget === undefined) return proxy;
+
+  if (typeof rawTarget === 'string') {
+    const target = rawTarget.trim();
+    if (target.length > 0) {
+      const mapped = renameMap.get(target) ?? renameMap.get(rawTarget);
+      const resolved = mapped ?? target;
+      if ((mapped !== undefined || normalizedProxyNames.has(target)) && resolved !== proxy.name) {
+        if (mapped === undefined && target === rawTarget) return proxy;
+        return { ...proxy, 'dialer-proxy': resolved };
+      }
+    }
+  }
+
+  const copy = { ...proxy };
+  delete copy['dialer-proxy'];
+  return copy;
+}
+
+/**
+ * 读取代理 IP 版本偏好：仅其中一个开关开启时返回对应偏好，
+ * 同时开启或同时关闭时返回 null（不应用任何偏好，节点保持原样）
+ */
+function getIpVersionPreference() {
+  const ipv4PreferEnabled = ruleOptionsEnable.代理IPV4优先;
+  const ipv6PreferEnabled = ruleOptionsEnable.代理IPV6优先;
+
+  if (ipv4PreferEnabled && !ipv6PreferEnabled) return 'ipv4-prefer';
+  if (ipv6PreferEnabled && !ipv4PreferEnabled) return 'ipv6-prefer';
+  return null;
+}
+
+/**
+ * 过滤并标准化节点：剔除缺少有效 name 及 direct/reject/rematch/dns 类型节点，按配置过滤低/高倍率节点与非地区信息节点，去重、修复 dialer-proxy 引用，空列表时抛错
+ *
+ * @param {object} config 机场订阅原始配置（读取 proxies 列表）
+ */
+function filterAndNormalizeProxies(config) {
+  nodeGroupMatchCache.clear();
+
+  const filterLowRateProxiesEnabled = ruleOptionsEnable.过滤低倍率节点;
+  const filterHighRateProxiesEnabled = ruleOptionsEnable.过滤高倍率节点;
+  const filterNonRegionProxiesEnabled = ruleOptionsEnable.过滤非地区节点;
+
+  const originalProxies = config.proxies || [];
+
+  const normalizedCandidates = [];
+
+  for (const proxy of originalProxies) {
+    if (typeof proxy?.name !== 'string' || !proxy.name.trim()) continue;
+
+    const type = String(proxy.type ?? '').toLowerCase();
+    if (type === 'direct' || type === 'reject' || type === 'rematch' || type === 'dns') continue;
+
+    normalizedCandidates.push({ rawName: proxy.name, proxy: normalizeProxyName(proxy) });
+  }
+
+  const filteredCandidates = normalizedCandidates.filter(({ proxy }) => {
+    const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
+    const isRateFiltered =
+      (filterLowRateProxiesEnabled && matchedNodeGroups.some((nodeGroup) => nodeGroup.name === lowRateGroupName)) ||
+      (filterHighRateProxiesEnabled && matchedNodeGroups.some((nodeGroup) => nodeGroup.name === highRateGroupName));
+
+    if (isRateFiltered) return false;
+
+    if (!filterNonRegionProxiesEnabled) return true;
+
+    const isRegionProxy = matchedNodeGroups.some((nodeGroup) => nodeGroup.type === 'region');
+
+    return isRegionProxy || !excludeFilter.test(proxy.name);
+  });
+
+  const renameMap = new Map();
+  const normalizedProxies = [];
+  const uniqueNames = new Set();
+
+  for (const { rawName, proxy: normalized } of filteredCandidates) {
+    if (normalized.name !== rawName) {
+      renameMap.set(rawName, normalized.name);
+    }
+    if (!uniqueNames.has(normalized.name)) {
+      uniqueNames.add(normalized.name);
+      normalizedProxies.push(normalized);
+    }
+  }
+
+  const normalizedProxyNames = new Set(normalizedProxies.map((p) => p.name));
+
+  const filteredProxies = normalizedProxies.map((proxy) => fixDialerProxy(proxy, renameMap, normalizedProxyNames));
+
+  if (!filteredProxies.length) {
+    throw new Error('配置文件中未找到任何代理节点，请使用机场提供的配置文件进行覆写');
+  }
+
+  const ipVersionPreference = getIpVersionPreference();
+  if (ipVersionPreference) {
+    return filteredProxies.map((proxy) =>
+      proxy['ip-version'] === ipVersionPreference ? proxy : { ...proxy, 'ip-version': ipVersionPreference },
+    );
+  }
+
+  return filteredProxies;
+}
+
+/**
+ * 处理自定义节点：校验并标准化名称（缺少有效 name 时抛错）、与已有节点重名时添加“自建-”前缀、内部去重，
+ * 并构建自定义节点组（启用“链式代理”时名为“链式落地”，否则为“自建节点”）。
+ * 自定义节点不参与订阅节点过滤，也不参与 hosts 改写及 DNS 域名处理。
+ * 未启用“链式代理”时移除自定义节点的 dialer-proxy 参数（启用时统一指向“链式中转”）。
+ *
+ * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表（用于重名判断）
+ * @param {object[]} [customProxyList=customProxyConfigs] 自定义节点配置列表，默认取脚本顶部的静态配置
+ */
+function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {
+  const chainEnabled = ruleOptionsEnable.链式代理;
+
+  if (!customProxyList.length) {
+    if (chainEnabled) {
+      throw new Error('启用失败，请在脚本中添加自定义节点后尝试');
+    }
+    return { customProxies: [], customProxyNames: [], customNodeGroup: null };
+  }
+
+  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const customPrefix = '自建-';
+  const customProxies = [];
+
+  for (const [index, proxy] of customProxyList.entries()) {
+    if (typeof proxy?.name !== 'string' || !proxy.name.trim()) {
+      throw new Error(`自定义节点配置无效：第 ${index + 1} 个节点缺少有效的 name`);
+    }
+
+    const normalized = normalizeProxyName(proxy);
+    let name = normalized.name;
+    while (usedNames.has(name)) {
+      const flag = name.match(flagRegex)?.[0];
+      name = flag ? `${flag} ${customPrefix}${name.slice(flag.length).trim()}` : `${customPrefix}${name}`;
+    }
+    usedNames.add(name);
+
+    let customProxy = name === normalized.name ? normalized : { ...normalized, name };
+    if (chainEnabled) {
+      if (customProxy['dialer-proxy'] !== dialerProxyName) {
+        customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
+      }
+    } else if ('dialer-proxy' in customProxy) {
+      customProxy = { ...customProxy };
+      delete customProxy['dialer-proxy'];
+    }
+    customProxies.push(customProxy);
+  }
+
+  const customProxyNames = customProxies.map((p) => p.name);
+
+  const customNodeGroup = {
+    ...selectBaseOption,
+    name: chainEnabled ? '链式落地' : '自建节点',
+    proxies: customProxyNames,
+    icon: `${iconBaseUrl}Server.svg`,
+  };
+
+  return {
+    customProxies,
+    customProxyNames,
+    customNodeGroup,
+  };
+}
+// --- 主入口 ---
+
+/**
+ * 主入口：覆写机场订阅配置，生成完整 mihomo 配置
+ *
+ * @param {object} config 机场订阅原始配置
+ */
+function main(config) {
+  const newConfig = {};
+
+  const filteredProxies = filterAndNormalizeProxies(config);
+
+  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
+
+  const proxies = [...mappedProxies, ...customProxies, ...directProxies];
+  const proxyGroups = [
+    globalGroup,
+    ...functionalGroups,
+    ...(customNodeGroup ? [customNodeGroup] : []),
+    ...(chainGroup ? [chainGroup] : []),
+    directGroup,
+    ...generatedNodeGroups,
+  ];
+  validateUniqueNames(proxies, proxyGroups);
+}
