@@ -3,7 +3,7 @@ from pathlib import Path
 
 JS_FILES = (Path('Script/mihomoScript.js'), Path('Script/Script.js'))
 ANCHOR = "Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);"
-REGISTER = "// NetWeave：按分流组独立展开节点；Bettbox 在执行脚本后读取这些布尔开关。\nconst serviceNodeOptionName = (name) => `${name}添加所有节点`;\nfor (const svc of serviceConfigs) {\n  if (!svc.includeAll && !svc.reject) {\n    ruleOptionsEnable[serviceNodeOptionName(svc.name)] = false;\n  }\n}"
+REGISTER = "// NetWeave：按分流组独立展开节点；Bettbox 在执行脚本后读取这些布尔开关。\nconst serviceNodeOptionName = (name) => `${name}添加所有节点`;\nfor (const svc of serviceConfigs) {\n  if (!svc.includeAll && !svc.reject && !svc.isNodeGroup) {\n    ruleOptionsEnable[serviceNodeOptionName(svc.name)] = false;\n  }\n}"
 OLD_LINE = "    const groupProxies = svc.includeAll"
 NEW_LINE = "    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];\n    const groupProxies = svc.includeAll"
 OLD_MEMBER = "...(addAllNodesToServiceGroupsEnabled ? allProxiesNames : []),"
@@ -29,6 +29,9 @@ def expansion_anchors(text):
 
 def patch_js(text, path):
     old_line, new_line, old_member, new_member = expansion_anchors(text)
+    old_register = REGISTER.replace(' && !svc.isNodeGroup', '')
+    if old_register in text:
+        text = once(text, old_register, REGISTER, path)
     if REGISTER not in text:
         text = once(text, ANCHOR, ANCHOR + '\n\n' + REGISTER, path)
     if new_line not in text:

@@ -267,11 +267,14 @@ def patch_concord_smart_group_name(path):
     text = path.read_text(encoding='utf-8')
     marker = '// --- 主入口 ---'
     call = '  reserveSmartGroupName(filteredProxies, customProxies, customProxyNames);'
-    anchor = '  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);'
+    legacy_anchor = '  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);'
+    patched_anchor = next(after for before, after in NODE_CLEANUP_REPLACEMENTS if legacy_anchor in before)
+    anchors = [anchor for anchor in (legacy_anchor, patched_anchor) if text.count(anchor) == 1]
     if text.count('function reserveSmartGroupName(') == 0:
-        if text.count(marker) != 1 or text.count(anchor) != 1 or call in text:
+        if text.count(marker) != 1 or len(anchors) != 1 or call in text:
             raise RuntimeError(f'{path}: unsupported Concord smart group name guard layout')
         text = text.replace(marker, SMART_GROUP_NAME_GUARD + marker, 1)
+        anchor = anchors[0]
         text = text.replace(anchor, anchor + '\n' + call, 1)
     if text.count('function reserveSmartGroupName(') != 1 or text.count(call) != 1:
         raise RuntimeError(f'{path}: Concord smart group name guard incomplete')
@@ -358,6 +361,311 @@ def patch_low_rate_token(text):
     )
 
 
+# A distinct raw name can now collapse when upstream strips invisible characters.
+# Keep legacy first-wins dedup for other normalization collisions; allocate safe
+# unique names for the new collisions and reserve the generated group namespace.
+NODE_CLEANUP_OLD = '''  const renameMap = new Map();
+  const normalizedProxies = [];
+  const uniqueNames = new Set();
+
+  for (const rawProxy of filteredRawProxies) {
+    const normalized = normalizeProxyName(rawProxy);
+    if (normalized.name !== rawProxy.name) {
+      renameMap.set(rawProxy.name, normalized.name);
+    }
+    if (!uniqueNames.has(normalized.name)) {
+      uniqueNames.add(normalized.name);
+      normalizedProxies.push(normalized);
+    }
+  }
+'''
+NODE_CLEANUP_NEW = '''  const normalizedProxies = [];
+  const uniqueNames = new Set();
+  const legacyWinners = new Map();
+  const reserved = reservedPolicyNames();
+  const originalNames = new Set(originalProxies.map((proxy) => proxy.name));
+  const unavailableAliases = new Set([...originalNames, ...customProxyConfigs.map((proxy) => proxy.name)]);
+  const candidates = filteredRawProxies.map((rawProxy) => {
+    const matches = getMatchedNodeGroups(rawProxy.name);
+    return {
+      rawProxy,
+      matches,
+      legacyName: normalizeProxyName(rawProxy, false, matches).name,
+      normalized: normalizeProxyName(rawProxy, true, matches),
+    };
+  });
+  const naturalNames = new Set(candidates.map(({ normalized }) => normalized.name));
+
+  for (const { rawProxy, normalized, legacyName, matches } of candidates) {
+    if (legacyWinners.has(legacyName)) {
+      renameMap.set(rawProxy.name, legacyWinners.get(legacyName));
+      continue;
+    }
+    const canonical = normalized.name;
+    let name = canonical;
+    if (reserved.has(name) || uniqueNames.has(name)) {
+      do {
+        name = `节点-${name}`;
+      } while (reserved.has(name) || uniqueNames.has(name) || naturalNames.has(name) || unavailableAliases.has(name));
+    }
+    legacyWinners.set(legacyName, name);
+    renameMap.set(rawProxy.name, name);
+    uniqueNames.add(name);
+    nodeGroupMatchCache.set(name, matches);
+    normalizedProxies.push(name === canonical ? normalized : { ...normalized, name });
+  }
+'''
+NODE_CLEANUP_HELPER = '''// NetWeave：节点名与当前配置的策略组、内置出口共用名称空间。
+function reservedPolicyNames() {
+  const names = new Set([
+    'GLOBAL',
+    '默认代理',
+    '直连',
+    'DIRECT',
+    'REJECT',
+    'REJECT-DROP',
+    'PASS',
+    '自建节点',
+    '链式落地',
+    '链式中转',
+    ...directProxies.map((proxy) => proxy.name),
+    ...serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name),
+  ]);
+  if (!ruleOptionsEnable.极简国内外分流模式) {
+    names.add('漏网之鱼');
+    for (const name of [
+      ...nodeGroupDefinitions.filter(({ name }) => ruleOptionsEnable[name]).map(({ name }) => name),
+      '其他节点',
+    ]) {
+      names.add(name);
+      names.add(`${name}-自动选择`);
+      names.add(`${name}-智能选择`);
+    }
+  }
+  return names;
+}
+'''
+NODE_CLEANUP_REPLACEMENTS = [
+    ('function normalizeProxyName(proxy) {', 'function normalizeProxyName(proxy, stripInvisible = true, originalMatches = null) {'),
+    ('  const strippedName = toMatchableName(originalName);', '  const strippedName = stripInvisible ? toMatchableName(originalName) : originalName;'),
+    ('  const matchedNodeGroups = getMatchedNodeGroups(originalName);', '  const matchedNodeGroups = originalMatches ?? getMatchedNodeGroups(originalName);'),
+    ('  if (normalizedName !== originalName) {', '  if (originalMatches === null && normalizedName !== originalName) {'),
+    ('function filterAndNormalizeProxies(config) {', 'function filterAndNormalizeProxies(config, renameMap = new Map()) {'),
+    (NODE_CLEANUP_OLD, NODE_CLEANUP_NEW),
+    ('  const filteredProxies = normalizedProxies.map((proxy) => fixDialerProxy(proxy, renameMap, normalizedProxyNames));', '''  const filteredProxies = normalizedProxies.map((proxy) => {
+    const target = proxy['dialer-proxy'];
+    const assigned = renameMap.get(target) ?? target;
+    if (target && (assigned === proxy.name || (originalNames.has(target) && !renameMap.has(target)))) {
+      const copy = { ...proxy };
+      delete copy['dialer-proxy'];
+      return copy;
+    }
+    return fixDialerProxy(proxy, renameMap, normalizedProxyNames);
+  });'''),
+    ('function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {', 'function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs, subscriptionRenames = new Map()) {'),
+    ('''  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const customPrefix = '自建-';
+  const customProxies = [];
+
+  for (const proxy of customProxyList) {
+    const normalized = normalizeProxyName(proxy);
+    let name = normalized.name;
+    while (usedNames.has(name)) {
+      name = normalizeProxyName({ name: `${customPrefix}${name}` }).name.replace(`${customPrefix} `, customPrefix);
+    }
+    usedNames.add(name);
+
+    let customProxy = name === normalized.name ? normalized : { ...normalized, name };
+    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
+    }
+    customProxies.push(customProxy);
+  }
+''', '''  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const reserved = reservedPolicyNames();
+  const customPrefix = '自建-';
+  const customProxies = [];
+  const customRenames = new Map();
+  const candidates = customProxyList.map((proxy) => {
+    const matches = nodeGroupDefinitions.filter((definition) => definition.regex.test(toMatchableName(proxy.name)));
+    return { proxy, matches, normalized: normalizeProxyName(proxy, true, matches) };
+  });
+  const naturalNames = new Set(candidates.flatMap(({ proxy, normalized }) => [proxy.name, normalized.name]));
+
+  for (const { proxy, normalized, matches } of candidates) {
+    let name = normalized.name;
+    if (usedNames.has(name) || reserved.has(name)) {
+      const prefix = name === '智能选择' ? '节点-' : customPrefix;
+      do {
+        name = normalizeProxyName({ name: `${prefix}${name}` }, true, matches).name.replace(`${prefix} `, prefix);
+      } while (usedNames.has(name) || reserved.has(name) || naturalNames.has(name));
+    }
+    usedNames.add(name);
+    nodeGroupMatchCache.set(name, matches);
+    if (!customRenames.has(proxy.name)) customRenames.set(proxy.name, name);
+
+    let customProxy = name === normalized.name ? normalized : { ...normalized, name };
+    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
+    }
+    customProxies.push(customProxy);
+  }
+
+  const resolveCustomDialers = (emittedGroups) => {
+    if (chainEnabled) return;
+    const policyTargets = new Set([
+      'DIRECT',
+      'REJECT',
+      'REJECT-DROP',
+      'PASS',
+      ...directProxies.map(({ name }) => name),
+      ...emittedGroups.map(({ name }) => name),
+    ]);
+    const groupsByName = new Map(emittedGroups.map((group) => [group.name, group]));
+    // Plan all name resolutions before validating them. A relay can reach
+    // this proxy through another proxy's dialer, not just group membership.
+    const plannedDialers = new Map(
+      [...filteredProxies, ...directProxies, ...customProxies].map((p) => [p.name, p['dialer-proxy']]),
+    );
+    const ambiguousGroups = [];
+    const affected = [];
+    for (const proxy of customProxies) {
+      const target = proxy['dialer-proxy'];
+      const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
+      if (assigned === undefined) continue;
+      affected.push({ proxy, target });
+      // Preserve explicit group/built-in targets. Historical Concord Smart
+      // collisions follow the renamed subscription/custom node.
+      if (policyTargets.has(target) && target !== '智能选择') {
+        if (groupsByName.has(target)) ambiguousGroups.push({ proxy, target, assigned });
+      } else {
+        plannedDialers.set(proxy.name, assigned);
+      }
+    }
+    const reachesProxy = (target, proxyName, followDialers = true) => {
+      const pending = [target];
+      const visited = new Set();
+      while (pending.length) {
+        const name = pending.pop();
+        if (name === proxyName) return true;
+        if (visited.has(name)) continue;
+        visited.add(name);
+        pending.push(...(groupsByName.get(name)?.proxies || []));
+        const dialer = plannedDialers.get(name);
+        if (followDialers && dialer) pending.push(dialer);
+      }
+      return false;
+    };
+    // Direct group membership cannot be repaired by changing another
+    // proxy's dialer. Resolve those cases first, then use a stable name order.
+    ambiguousGroups.sort((a, b) => {
+      const aDirect = reachesProxy(a.target, a.proxy.name, false);
+      const bDirect = reachesProxy(b.target, b.proxy.name, false);
+      if (aDirect !== bDirect) return aDirect ? -1 : 1;
+      return a.proxy.name < b.proxy.name ? -1 : a.proxy.name > b.proxy.name ? 1 : 0;
+    });
+    // Only choose a distinct alias when it cannot lead back through any
+    // planned dialer.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { proxy, target, assigned } of ambiguousGroups) {
+        if (plannedDialers.get(proxy.name) !== target || assigned === target || assigned === proxy.name) continue;
+        if (reachesProxy(target, proxy.name) && !reachesProxy(assigned, proxy.name)) {
+          plannedDialers.set(proxy.name, assigned);
+          changed = true;
+        }
+      }
+    }
+    // Restore every original group that is now safe in the settled graph.
+    // Restoration is monotonic: each rewritten proxy is restored at most once.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { proxy, target } of ambiguousGroups) {
+        if (plannedDialers.get(proxy.name) === target || reachesProxy(target, proxy.name)) continue;
+        plannedDialers.set(proxy.name, target);
+        changed = true;
+      }
+    }
+    for (const { proxy, target } of affected) {
+      const resolved = plannedDialers.get(proxy.name);
+      if (reachesProxy(resolved, proxy.name)) {
+        throw new Error(`自建节点「${proxy.name}」的中转「${target}」存在循环引用，请明确指定无循环的中转节点或策略组`);
+      }
+    }
+    for (let index = 0; index < customProxies.length; index++) {
+      const proxy = customProxies[index];
+      const resolved = plannedDialers.get(proxy.name);
+      if (resolved !== proxy['dialer-proxy']) {
+        customProxies[index] = { ...proxy, 'dialer-proxy': resolved };
+      }
+    }
+  };
+'''),
+    ('''  const filteredProxies = filterAndNormalizeProxies(config);
+
+  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);''', '''  const subscriptionRenames = new Map();
+  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);
+
+  const { customProxies, customProxyNames, customNodeGroup, resolveCustomDialers } = buildCustomGroup(
+    filteredProxies,
+    customProxyConfigs,
+    subscriptionRenames,
+  );'''),
+    ('    return { customProxies: [], customProxyNames: [], customNodeGroup: null };', '    return { customProxies: [], customProxyNames: [], customNodeGroup: null, resolveCustomDialers: () => {} };'),
+    ('''    customProxies,
+    customProxyNames,
+    customNodeGroup,
+  };''', '''    customProxies,
+    customProxyNames,
+    customNodeGroup,
+    resolveCustomDialers,
+  };'''),
+    ('''  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
+  newConfig['proxy-groups'] = [''', "  newConfig['proxy-groups'] = ["),
+    ("  newConfig['rule-providers'] = finalRuleProviders;", '''  resolveCustomDialers(newConfig['proxy-groups']);
+  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
+  newConfig['rule-providers'] = finalRuleProviders;'''),
+]
+
+
+def patch_node_cleanup(text, path):
+    if 'const nodeGroupDefinitions = [' not in text:
+        if 'function reservedPolicyNames()' in text:
+            raise RuntimeError(f'{path}: node cleanup layout changed')
+        return text
+    if 'const strippedName = toMatchableName(originalName);' not in text and 'function reservedPolicyNames()' not in text:
+        raise RuntimeError(f'{path}: unsupported node cleanup normalization')
+    for before, after in NODE_CLEANUP_REPLACEMENTS:
+        # Contraction replacement: old anchor includes the shorter new anchor.
+        if after in before and before != after and before in text:
+            if text.count(before) != 1:
+                raise RuntimeError(f'{path}: duplicate old node cleanup anchor: {before[:70]}')
+            text = text.replace(before, after, 1)
+            continue
+        if text.count(after) == 1 and before not in text:
+            continue
+        # Some original strings are substrings of the new replacement, so a
+        # unique complete new anchor is sufficient only if it is unchanged.
+        if text.count(after) == 1:
+            remainder = text.replace(after, '', 1)
+            if before not in remainder:
+                continue
+        if text.count(before) != 1 or after in text:
+            raise RuntimeError(f'{path}: node cleanup anchor missing or ambiguous: {before[:70]}')
+        text = text.replace(before, after, 1)
+    marker = 'function filterAndNormalizeProxies(config, renameMap = new Map()) {'
+    if NODE_CLEANUP_HELPER not in text:
+        if text.count(marker) != 1 or 'function reservedPolicyNames()' in text:
+            raise RuntimeError(f'{path}: node cleanup helper anchor missing or ambiguous')
+        position = text.index(marker)
+        comment_start = text.rfind('/**', 0, position)
+        if comment_start == -1 or not text[comment_start:position].rstrip().endswith('*/'):
+            raise RuntimeError(f'{path}: node cleanup documentation anchor missing')
+        text = text[:comment_start] + NODE_CLEANUP_HELPER + '\n' + text[comment_start:]
+    if text.count(NODE_CLEANUP_HELPER) != 1:
+        raise RuntimeError(f'{path}: duplicate node cleanup helper')
+    return text
+
 
 def ensure_adblock_default_pass(text, path):
     """Keep the AdBlock selector and its manual reject choices, with PASS first."""
@@ -381,6 +689,8 @@ def main():
         source = path.read_text(encoding='utf-8')
         updated = patch_low_rate_token(ensure_bilibili_direct(remove_bilibili_pcdn_blocks(source), path))
         updated = ensure_adblock_default_pass(updated, path)
+        if path.suffix == '.js':
+            updated = patch_node_cleanup(updated, path)
         if updated != source:
             path.write_text(updated, encoding='utf-8')
 

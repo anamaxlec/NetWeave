@@ -151,31 +151,55 @@ def ensure_static_tw(text, path):
     return text
 
 
+def _full_script_region_bounds(text, path):
+    """Recognize the legacy region array or the unified node-group array."""
+    markers = list(re.finditer(r'(?m)^const (regionDefinitions|nodeGroupDefinitions) = \[\s*$', text))
+    if len(markers) != 1:
+        raise RuntimeError(f'{path}: expected exactly one known region definition array')
+    start = markers[0].start()
+    end = text.find('\n];', start)
+    if end == -1:
+        raise RuntimeError(f'{path}: region definition array closing boundary missing')
+    return start, end, markers[0].group(1) == 'nodeGroupDefinitions'
+
+
 def ensure_full_script_tw(text, path):
     if path.name != 'mihomoScript.js':
         return text
-    text, legacy_count = re.subn(
+    start, end, unified = _full_script_region_bounds(text, path)
+    block = text[start:end]
+    block, legacy_count = re.subn(
         r"(?ms)^  \{\n    name: '台湾省',\n.*?^  \},\n",
         '',
-        text,
+        block,
     )
     if legacy_count > 1:
         raise RuntimeError(f'{path}: duplicate legacy TW regions')
-    start = text.find('const regionDefinitions = [')
-    end = text.find('\n];', start)
-    if start == -1 or end == -1:
-        raise RuntimeError(f'{path}: regionDefinitions boundaries missing')
-    if "name: '台湾'" in text[start:end]:
-        return text
+    existing = list(re.finditer(r"(?ms)^  \{\n    name: '台湾',\n.*?^  \},", block))
+    if len(existing) > 1:
+        raise RuntimeError(f'{path}: duplicate TW regions')
+    if existing:
+        if unified and "type: 'region'," not in existing[0].group():
+            raise RuntimeError(f'{path}: TW node group is not a region')
+        return text[:start] + block + text[end:]
     region = (
         "  {\n"
         "    name: '台湾',\n"
-        "    flag: '🇹🇼',\n"
+        + ("    type: 'region',\n" if unified else "")
+        + "    flag: '🇹🇼',\n"
         "    regex: /" + TW_PATTERN + "/i,\n"
         "    icon: " + chr(96) + '$' + "{iconBaseUrl}Taiwan.svg" + chr(96) + ",\n"
         "  },\n"
     )
-    return text[:end] + '\n' + region + text[end:]
+    if unified:
+        anchor = "  {\n    name: lowRateGroupName,\n    type: 'rate',"
+        if block.count(anchor) != 1:
+            raise RuntimeError(f'{path}: unified rate group anchor missing or ambiguous')
+        block = block.replace(anchor, region + anchor, 1)
+    else:
+        block += '\n' + region
+    return text[:start] + block + text[end:]
+
 
 
 def verify_tw_static(text, path):
@@ -202,10 +226,11 @@ def verify_tw_static(text, path):
 def verify_tw_full_js(text, path):
     if "name: '台湾省'" in text:
         raise RuntimeError(f'{path}: legacy TW region remains')
-    start = text.find('const regionDefinitions = [')
-    end = text.find('\n];', start)
-    if start == -1 or end == -1 or "name: '台湾'" not in text[start:end]:
-        raise RuntimeError(f'{path}: TW region missing from full script')
+    start, end, unified = _full_script_region_bounds(text, path)
+    matches = list(re.finditer(r"(?ms)^  \{\n    name: '台湾',\n.*?^  \},", text[start:end]))
+    if len(matches) != 1 or (unified and "type: 'region'," not in matches[0].group()):
+        raise RuntimeError(f'{path}: TW region missing or invalid in full script')
+
 
 def js_domain_provider_base(text):
     """Recognize both known upstream names, and reject unknown or ambiguous layouts."""

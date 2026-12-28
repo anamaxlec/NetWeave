@@ -2,6 +2,7 @@
 import re
 import sys
 import unittest
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,8 @@ from preserve_upstream_compat import (
     remove_bilibili_pcdn_blocks,
     ensure_adblock_default_pass,
     patch_low_rate_token,
+    patch_node_cleanup, NODE_CLEANUP_REPLACEMENTS, NODE_CLEANUP_HELPER,
+    patch_concord_smart_group_name, SMART_GROUP_NAME_GUARD,
     UPSTREAM_LOW_RATE_FRAGMENT,
     NETWEAVE_LOW_RATE_FRAGMENT,
 )
@@ -43,6 +46,38 @@ class NetWeavePatchTests(unittest.TestCase):
                 self.assertEqual(ensure_adblock_default_pass(text, path), text)
                 with self.assertRaises(RuntimeError):
                     ensure_adblock_default_pass(text.replace(new, "['PASS']", 1), path)
+
+    def test_node_cleanup_replay_and_unknown_layout(self):
+        for path in (ROOT / 'Script').glob('*.js'):
+            current = path.read_text(encoding='utf-8')
+            self.assertEqual(patch_node_cleanup(current, path), current)
+            upstream = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1)
+            for before, after in reversed(NODE_CLEANUP_REPLACEMENTS):
+                self.assertEqual(upstream.count(after), 1)
+                upstream = upstream.replace(after, before, 1)
+            self.assertNotEqual(upstream, current)
+            self.assertEqual(patch_node_cleanup(upstream, path), current)
+            with self.assertRaises(RuntimeError):
+                patch_node_cleanup(upstream.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
+
+    def test_fresh_concord_cleanup_then_smart_guard_replay(self):
+        for name in ('concordScript.js', 'concordScriptLite.js'):
+            current = (ROOT / 'Script' / name).read_text(encoding='utf-8')
+            before = current.replace(NODE_CLEANUP_HELPER + '\n', '', 1)
+            for old, new in reversed(NODE_CLEANUP_REPLACEMENTS):
+                before = before.replace(new, old, 1)
+            # Reconstruct original upstream shape with both downstream guards absent.
+            self.assertIn(SMART_GROUP_NAME_GUARD, before)
+            before = before.replace(SMART_GROUP_NAME_GUARD, '', 1).replace(
+                '  reserveSmartGroupName(filteredProxies, customProxies, customProxyNames);\n', '', 1)
+            self.assertNotIn('function reserveSmartGroupName(', before)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / name
+                path.write_text(patch_node_cleanup(before, path), encoding='utf-8')
+                patch_concord_smart_group_name(path)
+                self.assertEqual(path.read_text(encoding='utf-8'), current)
+                patch_concord_smart_group_name(path)
+                self.assertEqual(path.read_text(encoding='utf-8'), current)
 
     def test_low_rate_token_replay_and_static_boundary(self):
         self.assertEqual(patch_low_rate_token(UPSTREAM_LOW_RATE_FRAGMENT), NETWEAVE_LOW_RATE_FRAGMENT)
@@ -256,6 +291,19 @@ class NetWeavePatchTests(unittest.TestCase):
                 self.assertEqual(corrected, first)
                 self.assertEqual(patch_static_text(corrected, path), corrected)
 
+    def test_fresh_bt_static_insert_before_openai_priority_block(self):
+        from preserve_bt import patch_static_text, BT_RULES
+        from preserve_meta_routing import patch_full_static
+        path = Path('Config/mihomoConfig.yaml')
+        current = (ROOT / path).read_text(encoding='utf-8')
+        rule_block = "  # BT / DHT 下载（默认直连；进程识别取决于内核环境）\n"
+        rule_block += "".join(f"  - {rule}\n" for rule in BT_RULES) + "\n"
+        self.assertIn(rule_block, current)
+        fresh = current.replace(rule_block, '', 1)
+        restored = patch_static_text(fresh, path)
+        self.assertEqual(restored, current)
+        self.assertEqual(patch_full_static(restored), restored)
+
     def test_js_domain_provider_base_accepts_both_known_upstream_names(self):
         path = Path('Script/Script.js')
         source = (ROOT / path).read_text(encoding='utf-8')
@@ -353,6 +401,38 @@ class NetWeavePatchTests(unittest.TestCase):
         restored = ensure_full_script_tw(without_tw, Path('Script/mihomoScript.js'))
         verify_tw_full_js(restored, Path('Script/mihomoScript.js'))
         self.assertEqual(ensure_full_script_tw(restored, Path('Script/mihomoScript.js')), restored)
+
+    def test_unified_tw_restoration_preserves_group_types_and_order(self):
+        path = Path('mihomoScript.js')
+        fixture = (
+            "const nodeGroupDefinitions = [\n"
+            "  {\n    name: '香港',\n    type: 'region',\n  },\n"
+            "  {\n    name: lowRateGroupName,\n    type: 'rate',\n  },\n"
+            "  {\n    name: homeGroupName,\n    type: 'home',\n  },\n];\n"
+        )
+        restored = ensure_full_script_tw(fixture, path)
+        verify_tw_full_js(restored, path)
+        self.assertIn("name: '台湾',\n    type: 'region',", restored)
+        self.assertLess(restored.index("name: '台湾'"), restored.index("name: lowRateGroupName"))
+        self.assertEqual(restored, ensure_full_script_tw(restored, path))
+        self.assertIn("name: homeGroupName,\n    type: 'home',", restored)
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(restored.replace("name: '台湾',\n    type: 'region',",
+                                                   "name: '台湾',\n    type: 'rate',"), path)
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(fixture + "const regionDefinitions = [\n];\n", path)
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(fixture.replace('name: lowRateGroupName', 'name: anotherGroupName'), path)
+
+    def test_legacy_tw_array_still_supported(self):
+        fixture = "const regionDefinitions = [\n  {\n    name: '香港',\n  },\n];\n"
+        path = Path('mihomoScript.js')
+        restored = ensure_full_script_tw(fixture, path)
+        verify_tw_full_js(restored, path)
+        self.assertNotIn("type: 'region'", restored)
+        self.assertEqual(restored, ensure_full_script_tw(restored, path))
+        with self.assertRaises(RuntimeError):
+            ensure_full_script_tw(fixture.replace('regionDefinitions', 'unknownDefinitions'), path)
 
     def test_tw_restored_if_static_upstream_drops_region(self):
         for name in ('mihomoConfig.yaml', 'mihomoConfigLite.yaml'):

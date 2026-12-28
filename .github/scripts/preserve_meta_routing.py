@@ -127,7 +127,7 @@ def dedicated_script_block(service):
         "    providers: {\n"
         f"      {key}: {{\n"
         "        ...domainRuleProviderBase,\n"
-        "        url: " + chr(96) + "${ruleSetBaseUrl}geosite/" + filename + chr(96) + ",\n"
+        "        url: " + chr(96) + "${ruleSetBaseUrl}geosite/" + filename + ".mrs" + chr(96) + ",\n"
         f"        path: './ruleset/{key}.mrs',\n"
         "      },\n"
         "    },\n"
@@ -157,6 +157,11 @@ def patch_full_script(text):
             start = text.index('const serviceConfigs = [\n')
             end = text.index('\n];', start) + 1
         block = append_script_routes(pattern.search(section)[0], service_routes(service))
+        # Existing Concord groups from older NetWeave builds omit the .mrs suffix.
+        # Normalize only our exact known provider URLs, not upstream unrelated sources.
+        legacy_url = chr(96) + "${ruleSetBaseUrl}geosite/" + service[2] + chr(96)
+        current_url = legacy_url[:-1] + ".mrs" + chr(96)
+        block = block.replace(legacy_url, current_url)
         if name == 'OpenAI' and '    priority: true,' not in block:
             block = block.replace("    name: 'OpenAI',\n", "    name: 'OpenAI',\n    priority: true,\n", 1)
         section = pattern.sub(lambda _: block, section, count=1)
