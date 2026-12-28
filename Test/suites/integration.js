@@ -33,6 +33,17 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
   const netweaveTest = (name, test) => {
     if (netweaveVariant) h.test(name, test);
   };
+  h.test('AdBlock 默认 PASS，保留拦截选项及规则', () => {
+    const out = api.main(fx.typicalSubscription());
+    h.assertDeep(groupByName(out['proxy-groups'], 'AdBlock').proxies, ['PASS', 'REJECT', 'REJECT-DROP']);
+    h.assert(out.rules.includes('RULE-SET,category-ads,AdBlock'));
+    h.assert(out['rule-providers']['category-ads']);
+    withOptions(api, { AdBlock: false }, () => {
+      const disabled = api.main(fx.typicalSubscription());
+      h.assert(!groupByName(disabled['proxy-groups'], 'AdBlock'));
+      h.assert(!disabled.rules.includes('RULE-SET,category-ads,AdBlock'));
+    });
+  });
   if (meta.full || scriptFile.endsWith('/concordScript.js')) {
     h.test('OpenAI 与 Dot 先于广告拦截，关闭 OpenAI 时不残留专用路由', () => {
       const { rules } = api.main(fx.typicalSubscription());
@@ -1000,7 +1011,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(!groupByName(groups, 'Google').proxies.includes(node));
       h.assert(!groupByName(groups, 'Nintendo').proxies.includes(node));
       h.assert(groupByName(groups, 'AI').proxies.includes('默认代理'));
-      h.assertDeep(groupByName(groups, 'AdBlock').proxies, ['REJECT', 'REJECT-DROP', 'PASS']);
+      h.assertDeep(groupByName(groups, 'AdBlock').proxies, ['PASS', 'REJECT', 'REJECT-DROP']);
     }),
   );
   netweaveTest('独立展开节点：全局开关仍覆盖所有普通分流组，关闭的组不会生成', () =>

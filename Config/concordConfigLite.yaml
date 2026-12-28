@@ -282,7 +282,7 @@ proxies_direct:
       ],
   }
 
-proxies_reject: &proxies_reject { proxies: ['REJECT', 'REJECT-DROP', 'PASS'] }
+proxies_reject: &proxies_reject { proxies: ['PASS', 'REJECT', 'REJECT-DROP'] }
 
 # 节点过滤器正则表达式定义
 HK_filter: &HK_filter { filter: '(?i)(🇭🇰|香港|(?<![A-Za-z])HKG?(?![A-Za-z])|hong\s*kong)' }
