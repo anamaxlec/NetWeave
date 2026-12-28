@@ -20,6 +20,8 @@ on:
       - '.github/scripts/preserve_bt.py'
       - '.github/scripts/preserve_airport_dns.py'
       - 'Test/test_netweave_airport_dns.py'
+      - '.github/scripts/preserve_sofascore.py'
+      - 'Test/test_netweave_sofascore.py'
       - '.github/scripts/preserve_service_nodes.py'
       - 'Test/test_netweave_service_nodes.py'
 
@@ -126,6 +128,7 @@ jobs:
           python3 .github/scripts/preserve_meta_routing.py
           python3 .github/scripts/preserve_bt.py
           python3 .github/scripts/preserve_airport_dns.py
+          python3 .github/scripts/preserve_sofascore.py
           python3 .github/scripts/preserve_service_nodes.py
           prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js
           prettier --write Test/suites/integration.js
@@ -158,6 +161,7 @@ jobs:
           python3 .github/scripts/preserve_meta_routing.py
           python3 .github/scripts/preserve_bt.py
           python3 .github/scripts/preserve_airport_dns.py
+          python3 .github/scripts/preserve_sofascore.py
           python3 .github/scripts/preserve_service_nodes.py
           prettier --write "${files[@]}"
           if [ -f Script/mihomoScriptLite.js ]; then

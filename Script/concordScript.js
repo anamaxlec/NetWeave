@@ -28,6 +28,7 @@ const ruleOptionsEnable = {
   Microsoft: true, // Microsoft服务
   Apple: true, // Apple服务
   Telegram: true, // Telegram通讯软件
+  SofaScore: false, // SofaScore 体育比分（默认关闭）
   Steam: true, // Steam游戏平台
   TikTok: true, // TikTok视频平台
   Twitter: true, // Twitter社交平台
@@ -570,6 +571,18 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Telegram.svg`,
     rules: ['RULE-SET,telegram,Telegram'],
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
+  },
+  {
+    name: 'SofaScore',
+    baseOption: selectBaseOption,
+    direct: true,
+    icon: `${iconBaseUrl}WorldMap.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,sofascore.com,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.app,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.ro,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.com.tr,SofaScore',
+    ],
   },
   {
     name: 'Steam',

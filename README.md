@@ -116,6 +116,11 @@ Cloudflare DoH / Google DoH
 
 `Crypto` / `cryptocurrency` 分流则从 NetWeave 全量版中移除。
 
+### SofaScore 分流（默认关闭）
+
+Mihomo 和 Concord 的全量及精简覆写脚本均提供独立 `SofaScore` 选项。在 Bettbox 的分流设置中开启 SofaScore，或手动将脚本中的 `ruleOptionsEnable.SofaScore` 改为 `true`，重新应用覆写后即可选择默认代理、地区策略组或直连。
+规则覆盖 `sofascore.com`、`sofascore.app`、`sofascore.ro`、`sofascore.com.tr` 及其子域名（包含比分 API 和资源服务）；关闭时不生成该分流组及规则，原路由保持不变。Mihomo 可按需开启 SofaScore 添加所有节点，极简国内外分流模式仍不生成独立组。上游同步自动保留这项设置。
+
 ### Nintendo 分流
 
 全量版和精简版均新增独立 `Nintendo` 策略组，使用 MetaCubeX 的 `nintendo.mrs` 域名规则集，默认走 `默认代理`，支持选择地区节点或直连。脚本版可通过 Bettbox 开关控制；上游同步会保留该策略组。

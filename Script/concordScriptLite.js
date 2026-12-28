@@ -21,6 +21,7 @@ const ruleOptionsEnable = {
   Google: true, // Google服务
   AI: true, // 国外AI服务
   Telegram: true, // Telegram通讯软件
+  SofaScore: false, // SofaScore 体育比分（默认关闭）
   Steam: true, // Steam游戏平台
   AdBlock: true, // 广告拦截
 
@@ -391,6 +392,18 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Telegram.svg`,
     rules: ['RULE-SET,telegram,Telegram'],
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
+  },
+  {
+    name: 'SofaScore',
+    baseOption: selectBaseOption,
+    direct: true,
+    icon: `${iconBaseUrl}WorldMap.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,sofascore.com,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.app,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.ro,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.com.tr,SofaScore',
+    ],
   },
   {
     name: 'Steam',
