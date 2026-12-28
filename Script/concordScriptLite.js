@@ -1044,7 +1044,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     const functionalGroupProxies = svc.includeAll
       ? [...allProxyNames]
       : svc.reject
-        ? ['REJECT', 'REJECT-DROP', 'PASS']
+        ? ['PASS', 'REJECT', 'REJECT-DROP']
         : [
             '默认代理',
             ...customNodeGroupNames,

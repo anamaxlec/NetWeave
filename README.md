@@ -279,6 +279,7 @@ https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Config/mihomoConfigLit
 
 - 所有独立展开开关默认关闭；全局开关开启时仍按原逻辑展开全部普通分流组。
 - 选项根据当前版本的服务组自动生成，不影响基础组、AdBlock 或极简模式。
+- AdBlock 默认选择 `PASS`（继续匹配后续规则），可手动切换为 `REJECT` 或 `REJECT-DROP`。
 - 推荐为合并订阅设置不同的节点前缀，便于识别同地区的不同机场。此功能不限制节点的可用范围，仅控制是否直接列出节点。
 
 ## DNS 结构
