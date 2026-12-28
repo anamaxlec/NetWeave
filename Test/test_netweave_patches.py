@@ -23,6 +23,7 @@ from netweave_patch_helpers import (  # noqa: E402
 from preserve_upstream_compat import CHINA_DOH, DNS_OVERLAP_GUARD, patch_dns_policy_overlap, patch_js_dns, patch_static_dns
 from preserve_upstream_compat import (
     remove_bilibili_pcdn_blocks,
+    ensure_adblock_default_pass,
     patch_low_rate_token,
     patch_node_cleanup, NODE_CLEANUP_REPLACEMENTS, NODE_CLEANUP_HELPER,
     patch_concord_smart_group_name, SMART_GROUP_NAME_GUARD,
@@ -33,6 +34,19 @@ from preserve_downstream import ensure_static_fcm_ipv6_prefer
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_adblock_default_pass_replay(self):
+        old = "['REJECT', 'REJECT-DROP', 'PASS']"
+        new = "['PASS', 'REJECT', 'REJECT-DROP']"
+        for path in [*(ROOT / 'Script').glob('*.js'), *(ROOT / 'Config').glob('*.yaml')]:
+            with self.subTest(file=path.name):
+                text = path.read_text(encoding='utf-8')
+                self.assertIn(new, text)
+                original = text.replace(new, old, 1)
+                self.assertEqual(ensure_adblock_default_pass(original, path), text)
+                self.assertEqual(ensure_adblock_default_pass(text, path), text)
+                with self.assertRaises(RuntimeError):
+                    ensure_adblock_default_pass(text.replace(new, "['PASS']", 1), path)
+
     def test_node_cleanup_replay_and_unknown_layout(self):
         for path in (ROOT / 'Script').glob('*.js'):
             current = path.read_text(encoding='utf-8')
