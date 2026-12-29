@@ -72,6 +72,8 @@ function runUnitTests(h, api) {
       h.assert(matched(name).includes('低倍率节点'), name + ' 应属于低倍率节点');
     }
     for (const name of [
+      '日本 x0abc',
+      '日本 x0香港',
       '日本 x0.6',
       '日本 0.6x',
       '日本 免费',

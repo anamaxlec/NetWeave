@@ -72,6 +72,14 @@ class NetWeavePatchTests(unittest.TestCase):
         self.assertIn('resolveCustomDialers(proxyGroups);', patched)
         self.assertEqual(patched.count('const proxies = [...mappedProxies, ...customProxies, ...directProxies];'), 1)
         self.assertEqual(patch_node_cleanup(patched, path), patched)
+        renamed = source.replace('baseGroups', 'baseGroupConfigs').replace('directProxies', 'directProxyConfigs')
+        # The synthetic fixture must contain declarations for the newer layout.
+        renamed = 'const baseGroupConfigs = [\n];\nconst directProxyConfigs = [\n];\n' + renamed
+        renamed_patched = patch_node_cleanup(renamed, path)
+        self.assertIn('...directProxyConfigs.map', renamed_patched)
+        self.assertIn('...baseGroupConfigs, ...functionalGroupConfigs', renamed_patched)
+        self.assertNotIn('...directProxies', renamed_patched)
+        self.assertEqual(patch_node_cleanup(renamed_patched, path), renamed_patched)
         with self.assertRaises(RuntimeError):
             patch_node_cleanup(source.replace('const uniqueNames = new Set();', 'const uniqueNames = new Map();'), path)
 
@@ -111,6 +119,11 @@ class NetWeavePatchTests(unittest.TestCase):
         fixed_js = f'  /{NETWEAVE_LOW_RATE_FRAGMENT}/iu,\n'
         self.assertEqual(patch_low_rate_token(js), fixed_js)
         self.assertEqual(patch_low_rate_token(fixed_js), fixed_js)
+        tightened = UPSTREAM_LOW_RATE_FRAGMENT.replace(r'0(?!\.)', r'0(?:\s|$)')
+        revised = patch_low_rate_token(f'  /{tightened}/i,\n')
+        self.assertIn('/iu,', revised)
+        self.assertNotEqual(revised, f'  /{tightened}/i,\n')
+        self.assertEqual(patch_low_rate_token(revised), revised)
         for path in sorted((ROOT / 'Config').glob('*Config*.yaml')):
             with self.subTest(file=path.name):
                 text = path.read_text(encoding='utf-8')
@@ -118,9 +131,9 @@ class NetWeavePatchTests(unittest.TestCase):
                 self.assertIsNotNone(match, 'low_filter anchor missing')
                 # Python's Unicode \d denotes the same Nd category.
                 pattern = match.group(1).replace(r'\p{Nd}', r'\d')
-                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.', '日本,0.3x', '日本，0.3x', '日本．0.3x'):
+                for name in ('日本 x0.3 长期', '日本 x0.50 长期', '日本 x0.05 长期', '日本 x0', '日本 x0.IPLC', '日本 x0 机场', '日本 0.49x', '日本 x0.3.IPLC', '日本 x0.3.', '日本 0.3.IPLC', '日本 0.3.', '日本,0.3x', '日本，0.3x', '日本．0.3x'):
                     self.assertIsNotNone(re.search(pattern, name), name)
-                for name in ('日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2', '日本 x0.６', '日本 x0.5.２', '日本 x0.5٦', '日本 x0６', '日本 ６0.3x', '日本 x0．６', '日本 x0٫٦', '日本 1,0.3x', '日本 １，0.3x', '日本 1．0.3x'):
+                for name in ('日本 x0abc', '日本 x0香港', '日本 x0.51 长期', '日本 x0.51', '日本 x0.5.2', '日本 到期 0.3', '日本 剩余 0.3', '日本 x0.51.IPLC', '日本 0.5.2', '日本 x0.６', '日本 x0.5.２', '日本 x0.5٦', '日本 x0６', '日本 ６0.3x', '日本 x0．６', '日本 x0٫٦', '日本 1,0.3x', '日本 １，0.3x', '日本 1．0.3x'):
                     self.assertIsNone(re.search(pattern, name), name)
 
     def test_bilibili_pcdn_replay(self):
@@ -137,7 +150,10 @@ class NetWeavePatchTests(unittest.TestCase):
             path = ROOT / 'Script' / name
             current = path.read_text(encoding='utf-8')
             guard = SPLIT_DNS_OVERLAP_GUARD if 'const functionalGroupConfigs = [' in current else DNS_OVERLAP_GUARD
-            source = current.replace(guard, SPLIT_DNS_OVERLAP_ANCHOR if guard == SPLIT_DNS_OVERLAP_GUARD else '')
+            anchor = SPLIT_DNS_OVERLAP_ANCHOR if guard == SPLIT_DNS_OVERLAP_GUARD else ''
+            if 'for (const group of functionalGroupConfigs)' in current:
+                guard, anchor = guard.replace('svc.', 'group.'), anchor.replace('svc.', 'group.')
+            source = current.replace(guard, anchor)
             patched = patch_dns_policy_overlap(source, path)
             self.assertIn(guard, patched)
             self.assertEqual(current, patched)
@@ -258,6 +274,22 @@ class NetWeavePatchTests(unittest.TestCase):
                             ensure_fcm_preferred_exit_before_selected(result, Path('Script/mihomoScript.js')),
                             result,
                         )
+
+    def test_fcm_replay_accepts_current_functional_groups(self):
+        source = (
+            "  for (const group of functionalGroupConfigs) {\n"
+            "    const functionalGroupProxyNames = [];\n"
+            "    const defaultSelected = functionalGroupProxyNames.includes(group.defaultSelected) ? group.defaultSelected : undefined;\n"
+            "  }\n"
+            "  functionalGroups.push({\n"
+            "    ...selectBaseOption,\n"
+            "    name: '漏网之鱼',\n"
+            "  });\n"
+        )
+        path = Path('Script/mihomoScript.js')
+        patched = ensure_fcm_preferred_exit_before_selected(source, path)
+        self.assertLess(patched.index('functionalGroupProxyNames.unshift(group.preferredDirect)'), patched.index('const defaultSelected ='))
+        self.assertEqual(ensure_fcm_preferred_exit_before_selected(patched, path), patched)
 
     def test_fcm_replay_accepts_renamed_functional_group_proxies(self):
         source = (

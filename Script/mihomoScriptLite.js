@@ -100,7 +100,7 @@ const customProxyConfigs = [];
 const dialerProxyName = '链式中转';
 
 // 定义全局排除节点的正则表达式，用于过滤非地区的信息节点
-const excludeFilter =
+const excludeRegex =
   /群|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|地址|频道|电报|无法|说明|提示|访问|支持|教程|关注|更新|作者|加入|超时|收藏|优惠|福利|邀请|好友|失联|选择|剩余|公益|发布|DIZTNA|通路|登录|禁止|定时|渠道|牢记|永久|余额|阁下|本站|刷新|导航|建议|重置|以下|过滤|⚠️|@|t\.me\/\+|\bexpire\b|\bhttps?:\/\/|\.com|\btraffic\b/iu;
 
 // 屏蔽代理QUIC流量
@@ -127,8 +127,8 @@ const fcmRealIpFallback = [
   'firebaseinstallations.googleapis.com',
 ];
 
-// 直连节点
-const directProxies = [
+// 定义直连节点
+const directProxyConfigs = [
   {
     name: '🇨🇳 直连 | 双栈',
     type: 'direct',
@@ -208,7 +208,7 @@ const nodeGroupConfigs = [
     name: lowRateGroupName,
     type: 'rate',
     regex:
-      /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd}))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
+      /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|(?=$|\s|[.．٫,，](?!\p{Nd}))))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
     icon: `${iconBaseUrl}Available.svg`,
   },
   {
@@ -364,8 +364,8 @@ const urlTestBaseOption = {
   hidden: true,
 };
 
-// 定义基础策略组
-const baseGroups = [
+// 定义基础策略组配置
+const baseGroupConfigs = [
   {
     name: '手动选择',
     baseOption: selectBaseOption,
@@ -538,7 +538,7 @@ const functionalGroupConfigs = [
 ];
 
 // 定义 Bettbox 图形化界面策略组配置（基础策略组 + 分流策略组 + 节点策略组）
-const serviceConfigs = [...baseGroups, ...functionalGroupConfigs, ...nodeGroupConfigs];
+const serviceConfigs = [...baseGroupConfigs, ...functionalGroupConfigs, ...nodeGroupConfigs];
 
 /**
  * 适配 Bettbox 策略组开关
@@ -590,7 +590,7 @@ function getMatchedNodeGroups(proxyName) {
     return nodeGroupMatchCache.get(proxyName);
   }
 
-  const matchedNodeGroups = nodeGroupConfigs.filter((nodeGroup) => nodeGroup.regex.test(proxyName));
+  const matchedNodeGroups = nodeGroupConfigs.filter((group) => group.regex.test(proxyName));
   nodeGroupMatchCache.set(proxyName, matchedNodeGroups);
 
   return matchedNodeGroups;
@@ -616,7 +616,7 @@ function normalizeProxyName(proxy, stripInvisible = true, originalMatches = null
 
   const matchedNodeGroups = originalMatches ?? getMatchedNodeGroups(toMatchableName(originalName));
 
-  const regionFlag = flag || matchedNodeGroups.find((nodeGroup) => nodeGroup.flag)?.flag;
+  const regionFlag = flag || matchedNodeGroups.find((group) => group.flag)?.flag;
 
   const normalizedName = regionFlag
     ? nameWithoutFlag
@@ -685,8 +685,10 @@ function reservedPolicyNames() {
     '自建节点',
     '链式落地',
     '链式中转',
-    ...directProxies.map((proxy) => proxy.name),
-    ...[...baseGroups, ...functionalGroupConfigs].filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name),
+    ...directProxyConfigs.map((proxy) => proxy.name),
+    ...[...baseGroupConfigs, ...functionalGroupConfigs]
+      .filter((svc) => ruleOptionsEnable[svc.name])
+      .map((svc) => svc.name),
   ]);
   if (!ruleOptionsEnable.极简国内外分流模式) {
     names.add('漏网之鱼');
@@ -714,7 +716,7 @@ function filterAndNormalizeProxies(config, renameMap = new Map()) {
   const filterHighRateProxiesEnabled = ruleOptionsEnable.过滤高倍率节点;
   const filterNonRegionProxiesEnabled = ruleOptionsEnable.过滤非地区节点;
 
-  const originalProxies = config.proxies || [];
+  const originalProxies = Array.isArray(config.proxies) ? config.proxies : [];
 
   const normalizedCandidates = [];
 
@@ -735,16 +737,16 @@ function filterAndNormalizeProxies(config, renameMap = new Map()) {
 
   const filteredCandidates = normalizedCandidates.filter(({ normalized: proxy, matches: matchedNodeGroups }) => {
     const isRateFiltered =
-      (filterLowRateProxiesEnabled && matchedNodeGroups.some((nodeGroup) => nodeGroup.name === lowRateGroupName)) ||
-      (filterHighRateProxiesEnabled && matchedNodeGroups.some((nodeGroup) => nodeGroup.name === highRateGroupName));
+      (filterLowRateProxiesEnabled && matchedNodeGroups.some((group) => group.name === lowRateGroupName)) ||
+      (filterHighRateProxiesEnabled && matchedNodeGroups.some((group) => group.name === highRateGroupName));
 
     if (isRateFiltered) return false;
 
     if (!filterNonRegionProxiesEnabled) return true;
 
-    const isRegionProxy = matchedNodeGroups.some((nodeGroup) => nodeGroup.type === 'region');
+    const isRegionProxy = matchedNodeGroups.some((group) => group.type === 'region');
 
-    return isRegionProxy || !excludeFilter.test(proxy.name);
+    return isRegionProxy || !excludeRegex.test(proxy.name);
   });
 
   const normalizedProxies = [];
@@ -775,7 +777,7 @@ function filterAndNormalizeProxies(config, renameMap = new Map()) {
     normalizedProxies.push(name === canonical ? normalized : { ...normalized, name });
   }
 
-  const normalizedProxyNames = new Set(normalizedProxies.map((p) => p.name));
+  const normalizedProxyNames = new Set(normalizedProxies.map((proxy) => proxy.name));
 
   const filteredProxies = normalizedProxies.map((proxy) => {
     const target = proxy['dialer-proxy'];
@@ -809,9 +811,9 @@ function filterAndNormalizeProxies(config, renameMap = new Map()) {
  *
  * @param {string} name 策略组名称
  * @param {string} icon 策略组图标 URL
- * @param {string[]} proxies 组内代理节点名称列表
+ * @param {string[]} proxyNames 组内代理节点名称列表
  */
-function createNodeGroup(name, icon, proxies) {
+function createNodeGroup(name, icon, proxyNames) {
   const generateAutoSelectEnabled = ruleOptionsEnable.生成节点自动选择组;
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏节点手动选择组;
 
@@ -822,13 +824,13 @@ function createNodeGroup(name, icon, proxies) {
         ...selectBaseOption,
         name,
         icon,
-        proxies: [urlTestName, ...proxies],
+        proxies: [urlTestName, ...proxyNames],
         hidden: hideManualSelectGroupEnabled,
       },
       {
         ...urlTestBaseOption,
         name: urlTestName,
-        proxies,
+        proxies: proxyNames,
       },
     ];
   }
@@ -837,7 +839,7 @@ function createNodeGroup(name, icon, proxies) {
       ...selectBaseOption,
       name,
       icon,
-      proxies,
+      proxies: proxyNames,
       hidden: hideManualSelectGroupEnabled,
     },
   ];
@@ -850,19 +852,17 @@ function createNodeGroup(name, icon, proxies) {
  * @param {object[]} customProxies 标准化后的自定义节点列表
  */
 function buildNodeGroups(filteredProxies, customProxies) {
-  const isNodeGroupEnabled = (nodeGroup) => Boolean(ruleOptionsEnable[nodeGroup.name]);
+  const isNodeGroupEnabled = (group) => Boolean(ruleOptionsEnable[group.name]);
 
   const proxyNamesByNodeGroup = Object.fromEntries(nodeGroupConfigs.map(({ name }) => [name, []]));
   const otherProxyNames = [];
 
   for (const proxy of [...filteredProxies, ...customProxies]) {
     const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
-    const isRegionProxy = matchedNodeGroups.some(
-      (nodeGroup) => nodeGroup.type === 'region' && isNodeGroupEnabled(nodeGroup),
-    );
+    const isRegionProxy = matchedNodeGroups.some((group) => group.type === 'region' && isNodeGroupEnabled(group));
 
-    for (const nodeGroup of matchedNodeGroups) {
-      proxyNamesByNodeGroup[nodeGroup.name].push(proxy.name);
+    for (const group of matchedNodeGroups) {
+      proxyNamesByNodeGroup[group.name].push(proxy.name);
     }
 
     if (!isRegionProxy) {
@@ -871,8 +871,8 @@ function buildNodeGroups(filteredProxies, customProxies) {
   }
 
   const generatedNodeGroups = nodeGroupConfigs
-    .filter((nodeGroup) => proxyNamesByNodeGroup[nodeGroup.name].length > 0 && isNodeGroupEnabled(nodeGroup))
-    .flatMap((nodeGroup) => createNodeGroup(nodeGroup.name, nodeGroup.icon, proxyNamesByNodeGroup[nodeGroup.name]));
+    .filter((group) => proxyNamesByNodeGroup[group.name].length > 0 && isNodeGroupEnabled(group))
+    .flatMap((group) => createNodeGroup(group.name, group.icon, proxyNamesByNodeGroup[group.name]));
 
   if (otherProxyNames.length > 0) {
     generatedNodeGroups.push(...createNodeGroup('其他节点', `${iconBaseUrl}WorldMap.svg`, otherProxyNames));
@@ -942,14 +942,14 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
       'REJECT',
       'REJECT-DROP',
       'PASS',
-      ...directProxies.map(({ name }) => name),
+      ...directProxyConfigs.map(({ name }) => name),
       ...emittedGroups.map(({ name }) => name),
     ]);
     const groupsByName = new Map(emittedGroups.map((group) => [group.name, group]));
     // Plan all name resolutions before validating them. A relay can reach
     // this proxy through another proxy's dialer, not just group membership.
     const plannedDialers = new Map(
-      [...filteredProxies, ...directProxies, ...customProxies].map((p) => [p.name, p['dialer-proxy']]),
+      [...filteredProxies, ...directProxyConfigs, ...customProxies].map((p) => [p.name, p['dialer-proxy']]),
     );
     const ambiguousGroups = [];
     const affected = [];
@@ -1031,7 +1031,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
     }
   };
 
-  const customProxyNames = customProxies.map((p) => p.name);
+  const customProxyNames = customProxies.map((proxy) => proxy.name);
 
   const customNodeGroup = {
     ...selectBaseOption,
@@ -1077,7 +1077,7 @@ function buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chain
   const directGroup = {
     ...selectBaseOption,
     name: '直连',
-    proxies: directProxies.map((p) => p.name),
+    proxies: directProxyConfigs.map((proxy) => proxy.name),
     icon: `${iconBaseUrl}China.svg`,
     hidden: true,
   };
@@ -1114,7 +1114,7 @@ function buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chain
  * @param {string[]} allProxyNames 全部订阅节点与自定义节点名称列表
  */
 function buildBaseGroups(allProxyNames) {
-  return baseGroups
+  return baseGroupConfigs
     .filter((group) => ruleOptionsEnable[group.name])
     .map((group) => ({
       ...group.baseOption,
@@ -1136,7 +1136,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const chainEnabled = ruleOptionsEnable.链式代理;
 
   const { customProxyNames = [], customNodeGroup = null } = customInfo || {};
-  const filteredProxyNames = filteredProxies.map((p) => p.name);
+  const filteredProxyNames = filteredProxies.map((proxy) => proxy.name);
   const allProxyNames = [...filteredProxyNames, ...customProxyNames];
   const customNodeGroupNames = customNodeGroup ? [customNodeGroup.name] : [];
 
@@ -1154,10 +1154,12 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     return buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chainGroup);
   }
 
-  const selectNodeGroupNames = generatedNodeGroups.filter((g) => g.type === 'select').map((g) => g.name);
-  const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
+  const selectNodeGroupNames = generatedNodeGroups
+    .filter((group) => group.type === 'select')
+    .map((group) => group.name);
+  const baseGroupNames = baseGroupConfigs.filter((group) => ruleOptionsEnable[group.name]).map((group) => group.name);
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏节点手动选择组;
-  const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
+  const addAllNodesToFunctionalGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
 
   const functionalGroups = [];
   const functionalRules = [];
@@ -1176,23 +1178,23 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
 
   functionalGroups.push(...buildBaseGroups(allProxyNames));
 
-  for (const svc of functionalGroupConfigs) {
-    if (!ruleOptionsEnable[svc.name]) continue;
+  for (const group of functionalGroupConfigs) {
+    if (!ruleOptionsEnable[group.name]) continue;
 
-    (svc.priority ? priorityRules : functionalRules).push(...(svc.rules || []));
-    functionalIpRules.push(...(svc.ipRules || []));
-    Object.assign(finalRuleProviders, svc.providers || {});
+    (group.priority ? priorityRules : functionalRules).push(...(group.rules || []));
+    functionalIpRules.push(...(group.ipRules || []));
+    Object.assign(finalRuleProviders, group.providers || {});
 
-    if (!svc.reject && !svc.direct && svc.providers) {
+    if (!group.reject && !group.direct && group.providers) {
       // 已启用分流组的域名规则集写入 nameserver-policy，DNS 后缀指向该分流组
-      const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${svc.name}`);
-      for (const [providerName, provider] of Object.entries(svc.providers)) {
+      const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${group.name}`);
+      for (const [providerName, provider] of Object.entries(group.providers)) {
         if (provider.behavior === 'domain') ruleSetDnsPolicy[`rule-set:${providerName}`] = groupDns;
       }
     }
 
-    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];
-    const functionalGroupProxies = svc.reject
+    const addAllNodes = addAllNodesToFunctionalGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(group.name)];
+    const functionalGroupProxyNames = group.reject
       ? ['PASS', 'REJECT', 'REJECT-DROP']
       : [
           '默认代理',
@@ -1200,17 +1202,19 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
           ...baseGroupNames,
           ...selectNodeGroupNames,
           ...(addAllNodes ? allProxyNames : []),
-          ...(svc.direct ? ['直连'] : []),
+          ...(group.direct ? ['直连'] : []),
         ];
 
-    const selected = functionalGroupProxies.includes(svc.defaultSelected) ? svc.defaultSelected : undefined;
+    const defaultSelected = functionalGroupProxyNames.includes(group.defaultSelected)
+      ? group.defaultSelected
+      : undefined;
 
     functionalGroups.push({
-      ...svc.baseOption,
-      name: svc.name,
-      ...(svc.icon && { icon: svc.icon }),
-      proxies: functionalGroupProxies,
-      ...(selected !== undefined && { 'default-selected': selected }),
+      ...group.baseOption,
+      name: group.name,
+      ...(group.icon && { icon: group.icon }),
+      proxies: functionalGroupProxyNames,
+      ...(defaultSelected !== undefined && { 'default-selected': defaultSelected }),
     });
   }
 
@@ -1224,7 +1228,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const directGroup = {
     ...selectBaseOption,
     name: '直连',
-    proxies: [...directProxies.map((p) => p.name)],
+    proxies: [...directProxyConfigs.map((proxy) => proxy.name)],
     icon: `${iconBaseUrl}China.svg`,
     hidden: hideManualSelectGroupEnabled,
   };
@@ -1233,11 +1237,11 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     ...selectBaseOption,
     name: 'GLOBAL',
     proxies: [
-      ...functionalGroups.map((g) => g.name),
+      ...functionalGroups.map((group) => group.name),
       ...customNodeGroupNames,
       ...(chainGroup ? [chainGroup.name] : []),
       directGroup.name,
-      ...generatedNodeGroups.map((g) => g.name),
+      ...generatedNodeGroups.map((group) => group.name),
     ],
     icon: `${iconBaseUrl}Global.svg`,
   };
@@ -1636,10 +1640,11 @@ function matchDomainPattern(pattern, domains) {
   if (!pattern.includes('*') && !pattern.startsWith('+.') && !pattern.startsWith('.')) {
     return typeof domains === 'string'
       ? domains.toLowerCase() === pattern
-      : [...domains].some((d) => d.toLowerCase() === pattern);
+      : [...domains].some((domain) => domain.toLowerCase() === pattern);
   }
 
-  const domainList = typeof domains === 'string' ? [domains.toLowerCase()] : [...domains].map((d) => d.toLowerCase());
+  const domainList =
+    typeof domains === 'string' ? [domains.toLowerCase()] : [...domains].map((domain) => domain.toLowerCase());
 
   // +.example.com
   if (pattern.startsWith('+.')) {
@@ -1790,7 +1795,7 @@ function applyHostsToProxies(proxies, hosts) {
   if (hostEntries.length === 0) return proxies;
 
   const targetOf = (value) => {
-    if (Array.isArray(value)) value = value.find((v) => typeof v === 'string' && v.length > 0);
+    if (Array.isArray(value)) value = value.find((item) => typeof item === 'string' && item.length > 0);
     return typeof value === 'string' && value.length > 0 ? value : null;
   };
 
@@ -1832,14 +1837,14 @@ function applyHostsToProxies(proxies, hosts) {
  * @param {string} dns 带 #策略组 后缀的 DNS 地址
  */
 function stripDnsSuffix(dns) {
-  const str = String(dns);
-  const hashIndex = str.indexOf('#');
-  if (hashIndex === -1) return str;
+  const value = String(dns);
+  const hashIndex = value.indexOf('#');
+  if (hashIndex === -1) return value;
 
-  const prefix = str.slice(0, hashIndex).trim();
+  const prefix = value.slice(0, hashIndex).trim();
   if (prefix.length === 0) return '';
 
-  const suffix = str
+  const suffix = value
     .slice(hashIndex + 1)
     .toLowerCase()
     .trim();
@@ -2363,10 +2368,10 @@ function buildDnsAndHostsConfig(config, filteredProxies, ruleSetDnsPolicy) {
   }
 
   const matchedPolicyDomains = Object.keys(nodeDomainPolicies);
-  const allProxyDomainsCovered =
+  const isAllProxyDomainsCovered =
     proxyDomains.size === matchedPolicyDomains.length &&
     matchedPolicyDomains.every((domain) => proxyDomains.has(domain.toLowerCase()));
-  const proxyServerPolicy = allProxyDomainsCovered ? simplifyDomainPolicy(nodeDomainPolicies) : nodeDomainPolicies;
+  const proxyServerPolicy = isAllProxyDomainsCovered ? simplifyDomainPolicy(nodeDomainPolicies) : nodeDomainPolicies;
 
   const originalFakeIpFilter = toNonEmptyList(originalDnsConfig['fake-ip-filter']);
   const effectiveProxyServerPolicy = ruleOptionsEnable.优先机场DNS
@@ -2549,7 +2554,7 @@ function main(config) {
     ...generatedNodeGroups,
   ];
   resolveCustomDialers(proxyGroups);
-  const proxies = [...mappedProxies, ...customProxies, ...directProxies];
+  const proxies = [...mappedProxies, ...customProxies, ...directProxyConfigs];
   validateUniqueNames(proxies, proxyGroups);
 
   newConfig['proxies'] = proxies;

@@ -305,6 +305,8 @@ SPLIT_DNS_OVERLAP_GUARD = """    if (
 def patch_dns_policy_overlap(text, path):
     if 'const functionalGroupConfigs = [' in text:
         anchor, guard = SPLIT_DNS_OVERLAP_ANCHOR, SPLIT_DNS_OVERLAP_GUARD
+        if 'for (const group of functionalGroupConfigs)' in text:
+            anchor, guard = anchor.replace('svc.', 'group.'), guard.replace('svc.', 'group.')
         if text.count(anchor) + text.count(guard) != 1:
             raise RuntimeError(f'{path}: unsupported functional DNS policy layout')
         return text.replace(anchor, guard, 1)
@@ -369,11 +371,17 @@ NETWEAVE_LOW_RATE_FRAGMENT = r'(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][
 def patch_low_rate_token(text):
     # Only replay against the known upstream fragment; leave later upstream
     # revisions intact so a genuinely different expression can be reviewed.
+    tightened = UPSTREAM_LOW_RATE_FRAGMENT.replace(r'0(?!\.)', r'0(?:\s|$)')
+    tightened_local = NETWEAVE_LOW_RATE_FRAGMENT.replace(
+        r'0(?:\.(?:[0-4][0-9]*|50*))?(?!\p{Nd}|[.．٫,，]\p{Nd})',
+        r'0(?:\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|(?=$|\s|[.．٫,，](?!\p{Nd})))',
+    )
+    text = text.replace(tightened, tightened_local)
     text = text.replace(UPSTREAM_LOW_RATE_FRAGMENT, NETWEAVE_LOW_RATE_FRAGMENT)
     # Property escapes need Unicode mode in JS; the YAML filters use their
     # regex engine's native Unicode category syntax.
     return ''.join(
-        line.replace('/i,', '/iu,') if NETWEAVE_LOW_RATE_FRAGMENT in line and line.lstrip().startswith('/') else line
+        line.replace('/i,', '/iu,') if (NETWEAVE_LOW_RATE_FRAGMENT in line or tightened_local in line) and line.lstrip().startswith('/') else line
         for line in text.splitlines(keepends=True)
     )
 
@@ -654,6 +662,8 @@ def patch_split_node_cleanup(text, path):
             raise RuntimeError(f'{path}: new node cleanup anchor missing or ambiguous: {before[:80]}')
         text = text.replace(before, after, 1)
 
+    direct = 'directProxyConfigs' if 'const directProxyConfigs = [' in text else 'directProxies'
+    base = 'baseGroupConfigs' if 'const baseGroupConfigs = [' in text else 'baseGroups'
     if 'function reservedPolicyNames()' in text:
         markers = (
             'function reservedPolicyNames()',
@@ -662,7 +672,7 @@ def patch_split_node_cleanup(text, path):
             'const legacyWinners = new Map();',
             'const resolveCustomDialers = (emittedGroups) => {',
             'resolveCustomDialers(proxyGroups);',
-            'const proxies = [...mappedProxies, ...customProxies, ...directProxies];',
+            f'const proxies = [...mappedProxies, ...customProxies, ...{direct}];',
         )
         if any(text.count(marker) != 1 for marker in markers):
             raise RuntimeError(f'{path}: incomplete split node cleanup')
@@ -670,7 +680,7 @@ def patch_split_node_cleanup(text, path):
     helper = NODE_CLEANUP_HELPER.replace(
         '...serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name)',
         '...[...baseGroups, ...functionalGroupConfigs].filter((svc) => ruleOptionsEnable[svc.name]).map((svc) => svc.name)',
-    ).replace('nodeGroupDefinitions', 'nodeGroupConfigs')
+    ).replace('nodeGroupDefinitions', 'nodeGroupConfigs').replace('directProxies', direct).replace('baseGroups', base)
     unique('function normalizeProxyName(proxy) {', 'function normalizeProxyName(proxy, stripInvisible = true, originalMatches = null) {')
     unique('  const strippedName = toMatchableName(originalName);', '  const strippedName = stripInvisible ? toMatchableName(originalName) : originalName;')
     unique('  const matchedNodeGroups = getMatchedNodeGroups(strippedName);', '  const matchedNodeGroups = originalMatches ?? getMatchedNodeGroups(toMatchableName(originalName));')
@@ -705,7 +715,7 @@ def patch_split_node_cleanup(text, path):
     unique(before, after)
     old_start = text.index('  const usedNames = new Set', text.index('function buildCustomGroup('))
     old_end = text.index('  const customProxyNames = customProxies.map', old_start)
-    body = NODE_CLEANUP_REPLACEMENTS[8][1].replace('nodeGroupDefinitions','nodeGroupConfigs')
+    body = NODE_CLEANUP_REPLACEMENTS[8][1].replace('nodeGroupDefinitions','nodeGroupConfigs').replace('directProxies', direct)
     body = body.replace('customProxyList.map((proxy) => {', '''customProxyList.map((proxy, index) => {
     if (typeof proxy?.name !== 'string' || !proxy.name.trim()) {
       throw new Error(`自定义节点配置无效：第 ${index + 1} 个节点缺少有效的 name`);
@@ -722,11 +732,11 @@ def patch_split_node_cleanup(text, path):
     text = text[:old_start] + body + '\n' + text[old_end:]
     for before, after in NODE_CLEANUP_REPLACEMENTS[9:12]:
         unique(before, after)
-    before = '  const proxies = [...mappedProxies, ...customProxies, ...directProxies];\n  const proxyGroups = ['
+    before = f'  const proxies = [...mappedProxies, ...customProxies, ...{direct}];\n  const proxyGroups = ['
     if text.count(before) != 1:
         raise RuntimeError(f'{path}: proxies before group anchor missing')
     text = text.replace(before, '  const proxyGroups = [', 1)
-    unique('  validateUniqueNames(proxies, proxyGroups);','  resolveCustomDialers(proxyGroups);\n  const proxies = [...mappedProxies, ...customProxies, ...directProxies];\n  validateUniqueNames(proxies, proxyGroups);')
+    unique('  validateUniqueNames(proxies, proxyGroups);',f'  resolveCustomDialers(proxyGroups);\n  const proxies = [...mappedProxies, ...customProxies, ...{direct}];\n  validateUniqueNames(proxies, proxyGroups);')
     return text
 
 def patch_node_cleanup(text, path):
