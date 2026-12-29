@@ -174,6 +174,16 @@ rule-providers:
     <<: *rule_providers_domain
     url: 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/youtube.mrs'
     path: './ruleset/youtube.mrs'
+  google_gemini:
+    <<: *rule_providers_domain
+    url: 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/google-gemini.mrs'
+    path: './ruleset/google_gemini.mrs'
+
+  openai:
+    <<: *rule_providers_domain
+    url: 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/openai.mrs'
+    path: './ruleset/openai.mrs'
+
   google:
     <<: *rule_providers_domain
     url: 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/google.mrs'
@@ -382,7 +392,7 @@ proxies_direct:
       ],
   }
 
-proxies_reject: &proxies_reject { proxies: ['REJECT', 'REJECT-DROP', 'PASS'] }
+proxies_reject: &proxies_reject { proxies: ['PASS', 'REJECT', 'REJECT-DROP'] }
 
 # 节点过滤器正则表达式定义
 HK_filter: &HK_filter { filter: '(?i)(🇭🇰|香港|(?<![A-Za-z])HKG?(?![A-Za-z])|hong\s*kong)' }
@@ -395,7 +405,7 @@ SG_filter: &SG_filter { filter: '(?i)(🇸🇬|新加坡|狮城|(?<![A-Za-z])SGP
 TW_filter: &TW_filter { filter: '(?i)(🇹🇼|台湾|台北|高雄|(?<![A-Za-z])TWN?(?![A-Za-z])|taiwan)' }
 low_filter:
   &low_filter {
-    filter: '(?i)(^(?!.*(?:剩|期)).*(?:(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\s|$))|^(?!.*(?:客户端|软件)).*下载|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z]))',
+    filter: '(?i)(^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|(?=$|\s|[.．٫,，](?!\p{Nd}))))|^(?!.*(?:客户端|软件)).*下载|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z]))',
   }
 high_filter:
   &high_filter {
@@ -444,6 +454,16 @@ proxy-groups:
   - name: 'YouTube'
     <<: [*group_common_select, *proxies_default]
     icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/YouTube.svg'
+
+  - name: 'Gemini'
+    default-selected: '美国'
+    <<: [*group_common_select, *proxies_default]
+    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Google.svg'
+
+  - name: 'OpenAI'
+    default-selected: '美国'
+    <<: [*group_common_select, *proxies_default]
+    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/OpenAI.svg'
 
   - name: 'Google'
     <<: [*group_common_select, *proxies_default]
@@ -621,7 +641,28 @@ proxy-groups:
 # --- 路由规则 (Rules) ---
 
 rules:
+  - DOMAIN-SUFFIX,openai.com,OpenAI
+  - DOMAIN-SUFFIX,chatgpt.com,OpenAI
+  - DOMAIN-SUFFIX,chat.com,OpenAI
+  - DOMAIN-SUFFIX,sora.com,OpenAI
+  - DOMAIN-SUFFIX,oaistatic.com,OpenAI
+  - DOMAIN-SUFFIX,oaiusercontent.com,OpenAI
+  - DOMAIN-SUFFIX,chatgpt.site,OpenAI
+  - DOMAIN-SUFFIX,oaistatsig.com,OpenAI
+  - DOMAIN-SUFFIX,dotmail.com,OpenAI
+  - DOMAIN,browser-intake-datadoghq.com,OpenAI
+  - DOMAIN,rum.browser-intake-datadoghq.com,OpenAI
+  - DOMAIN,o207216.ingest.sentry.io,OpenAI
+  - DOMAIN,o207216.ingest.us.sentry.io,OpenAI
+  - DOMAIN,o33249.ingest.sentry.io,OpenAI
+  - DOMAIN,o33249.ingest.us.sentry.io,OpenAI
+  - DOMAIN,openai.qualtrics.com,OpenAI
+  - RULE-SET,openai,OpenAI
   # 广告拦截
+  - DOMAIN-SUFFIX,mcdn.bilivideo.com,DIRECT
+  - DOMAIN-SUFFIX,mcdn.bilivideo.cn,DIRECT
+  - DOMAIN-SUFFIX,edge.mountaintoys.cn,DIRECT
+  - DOMAIN-SUFFIX,h2.smtcdns.net,DIRECT
   - RULE-SET,category-ads,AdBlock
 
   # 私有网络直连
@@ -643,11 +684,28 @@ rules:
   # 代理规则（非IP类）
   - RULE-SET,googlefcm,FCM
   - RULE-SET,youtube,YouTube
+  - DOMAIN-SUFFIX,gemini.google.com,Gemini
+  - DOMAIN-SUFFIX,gemini.google,Gemini
+  - DOMAIN-SUFFIX,aistudio.google.com,Gemini
+  - DOMAIN-SUFFIX,ai.studio,Gemini
+  - DOMAIN-SUFFIX,ai.google.dev,Gemini
+  - DOMAIN-SUFFIX,generativelanguage.googleapis.com,Gemini
+  - DOMAIN-SUFFIX,notebooklm.google,Gemini
+  - DOMAIN-SUFFIX,notebooklm.google.com,Gemini
+  - DOMAIN,geminiweb-pa.clients.google.com,Gemini
+  - DOMAIN,geminiweb-pa.clients6.google.com,Gemini
+  - DOMAIN,alkalimakersuite-pa.clients.google.com,Gemini
+  - DOMAIN,alkalimakersuite-pa.clients6.google.com,Gemini
+  - RULE-SET,google_gemini,Gemini
+  - DOMAIN-SUFFIX,meta.ai,Meta
+  - DOMAIN-SUFFIX,meta.com,Meta
+  - DOMAIN-SUFFIX,metaaiusercontent.com,Meta
+  - DOMAIN-SUFFIX,metaaivm.com,Meta
+  - DOMAIN-SUFFIX,llama.com,Meta
+  - DOMAIN-SUFFIX,muse.ai,Meta
+  - DOMAIN-SUFFIX,vibes.ai,Meta
+  - RULE-SET,meta,Meta
   - RULE-SET,google,Google
-  - RULE-SET,ai,AI
-  - DOMAIN,cdn.usefathom.com,AI
-  - DOMAIN-SUFFIX,intercom.io,AI
-  - DOMAIN-SUFFIX,intercomcdn.com,AI
   - RULE-SET,github,GitHub
   - RULE-SET,microsoft,Microsoft
   - RULE-SET,apple,Apple
@@ -656,7 +714,6 @@ rules:
   - RULE-SET,tiktok,TikTok
   - RULE-SET,twitter,Twitter
   - RULE-SET,reddit,Reddit
-  - RULE-SET,meta,Meta
   - RULE-SET,line,Line
   - RULE-SET,netflix,Netflix
   - RULE-SET,emby,Emby
@@ -666,6 +723,7 @@ rules:
   - RULE-SET,paypal,PayPal
   - RULE-SET,patreon,Patreon
   - RULE-SET,ehentai,EHentai
+  - RULE-SET,ai,AI
   - RULE-SET,geolocation-!cn,默认代理
 
   # IP规则（直连）

@@ -17,6 +17,9 @@ def once(text, before, after, path):
 
 
 def expansion_anchors(text):
+    if 'for (const group of functionalGroupConfigs)' in text:
+        old = '    const functionalGroupProxyNames = group.reject'
+        return old, '    const addAllNodes = addAllNodesToFunctionalGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(group.name)];\n' + old, '...(addAllNodesToFunctionalGroupsEnabled ? allProxyNames : []),', '...(addAllNodes ? allProxyNames : []),'
     if 'const functionalGroupConfigs = [' in text:
         old = '    const functionalGroupProxies = svc.reject'
         return old, '    const addAllNodes = addAllNodesToServiceGroupsEnabled || ruleOptionsEnable[serviceNodeOptionName(svc.name)];\n' + old, '...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),', '...(addAllNodes ? allProxyNames : []),'

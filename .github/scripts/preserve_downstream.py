@@ -248,7 +248,7 @@ def ensure_fcm_fallback_constant(text, path):
             line_start = comment_start
         return text[:line_start] + block + text[end + 2:].lstrip('\n')
 
-    marker = '// 直连节点'
+    marker = '// 定义直连节点' if 'const directProxyConfigs = [' in text else '// 直连节点'
     idx = text.find(marker)
     if idx == -1:
         raise RuntimeError(f'{path}: FCM fallback insertion marker not found')
@@ -647,7 +647,7 @@ def main():
     ]:
         if required not in js_fcm:
             raise RuntimeError(f'FCM IPv6-prefer downstream protection failed: JS service config missing {required}')
-    if not re.search(r'(?:groupProxies|functionalGroupProxies)\.unshift\(svc\.preferredDirect\)', full_js):
+    if not re.search(r'(?:groupProxies|functionalGroupProxies|functionalGroupProxyNames)\.unshift\((?:svc|group)\.preferredDirect\)', full_js):
         raise RuntimeError('FCM IPv6-prefer downstream protection failed: preferredDirect injection missing')
 
     for forbidden in ["name: 'Crypto'", 'RULE-SET,cryptocurrency,Crypto', 'category-cryptocurrency.mrs']:

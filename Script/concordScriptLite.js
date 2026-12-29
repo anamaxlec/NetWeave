@@ -21,6 +21,7 @@ const ruleOptionsEnable = {
   Google: true, // Google服务
   AI: true, // 国外AI服务
   Telegram: true, // Telegram通讯软件
+  SofaScore: false, // SofaScore 体育比分（默认关闭）
   Steam: true, // Steam游戏平台
   AdBlock: true, // 广告拦截
 
@@ -180,7 +181,7 @@ const nodeGroupConfigs = [
     name: lowRateGroupName,
     type: 'rate',
     regex:
-      /^(?!.*(?:剩|期)).*(?:(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\s|$))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/i,
+      /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|(?=$|\s|[.．٫,，](?!\p{Nd}))))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
     icon: `${iconBaseUrl}Available.svg`,
   },
   {
@@ -390,6 +391,18 @@ const functionalGroupConfigs = [
     ipRules: ['RULE-SET,telegram_ip,Telegram'],
   },
   {
+    name: 'SofaScore',
+    baseOption: selectBaseOption,
+    direct: true,
+    icon: `${iconBaseUrl}WorldMap.svg`,
+    rules: [
+      'DOMAIN-SUFFIX,sofascore.com,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.app,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.ro,SofaScore',
+      'DOMAIN-SUFFIX,sofascore.com.tr,SofaScore',
+    ],
+  },
+  {
     name: 'Steam',
     baseOption: selectBaseOption,
     direct: true,
@@ -422,7 +435,13 @@ const functionalGroupConfigs = [
       },
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
-    rules: ['RULE-SET,category-ads,AdBlock'],
+    rules: [
+      'DOMAIN-SUFFIX,mcdn.bilivideo.com,DIRECT',
+      'DOMAIN-SUFFIX,mcdn.bilivideo.cn,DIRECT',
+      'DOMAIN-SUFFIX,edge.mountaintoys.cn,DIRECT',
+      'DOMAIN-SUFFIX,h2.smtcdns.net,DIRECT',
+      'RULE-SET,category-ads,AdBlock',
+    ],
   },
 ];
 
@@ -477,16 +496,16 @@ const flagRegex = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
  *
  * @param {object} proxy 代理节点配置对象（需含 name 字段）
  */
-function normalizeProxyName(proxy) {
+function normalizeProxyName(proxy, stripInvisible = true, originalMatches = null) {
   const originalName = proxy.name;
-  const strippedName = toMatchableName(originalName);
+  const strippedName = stripInvisible ? toMatchableName(originalName) : originalName;
   if (!strippedName.trim()) return proxy;
 
   const flag = strippedName.match(flagRegex)?.[0];
 
   const nameWithoutFlag = (flag ? strippedName.replace(flag, '') : strippedName).replace(/\s+/g, ' ').trim();
 
-  const matchedNodeGroups = getMatchedNodeGroups(strippedName);
+  const matchedNodeGroups = originalMatches ?? getMatchedNodeGroups(toMatchableName(originalName));
 
   const regionFlag = flag || matchedNodeGroups.find((group) => group.flag)?.flag;
 
@@ -496,7 +515,7 @@ function normalizeProxyName(proxy) {
       : regionFlag
     : nameWithoutFlag;
 
-  if (normalizedName !== originalName) {
+  if (originalMatches === null && normalizedName !== originalName) {
     nodeGroupMatchCache.set(normalizedName, matchedNodeGroups);
   }
 
@@ -544,12 +563,44 @@ function getIpVersionPreference() {
   return null;
 }
 
+// NetWeave：节点名与当前配置的策略组、内置出口共用名称空间。
+function reservedPolicyNames() {
+  const names = new Set([
+    'GLOBAL',
+    '默认代理',
+    '直连',
+    'DIRECT',
+    'REJECT',
+    'REJECT-DROP',
+    'PASS',
+    '自建节点',
+    '链式落地',
+    '链式中转',
+    ...directProxyConfigs.map((proxy) => proxy.name),
+    ...[...baseGroupConfigs, ...functionalGroupConfigs]
+      .filter((svc) => ruleOptionsEnable[svc.name])
+      .map((svc) => svc.name),
+  ]);
+  if (!ruleOptionsEnable.极简国内外分流模式) {
+    names.add('漏网之鱼');
+    for (const name of [
+      ...nodeGroupConfigs.filter(({ name }) => ruleOptionsEnable[name]).map(({ name }) => name),
+      '其他节点',
+    ]) {
+      names.add(name);
+      names.add(`${name}-自动选择`);
+      names.add(`${name}-智能选择`);
+    }
+  }
+  return names;
+}
+
 /**
  * 过滤并标准化节点：剔除缺少有效 name 及 direct/reject/rematch/tailscale/dns 类型节点，按配置过滤低/高倍率节点与非地区信息节点，去重、修复 dialer-proxy 引用，空列表时抛错
  *
  * @param {object} config 机场订阅原始配置（读取 proxies 列表）
  */
-function filterAndNormalizeProxies(config) {
+function filterAndNormalizeProxies(config, renameMap = new Map()) {
   nodeGroupMatchCache.clear();
 
   const filterLowRateProxiesEnabled = ruleOptionsEnable.过滤低倍率节点;
@@ -567,11 +618,16 @@ function filterAndNormalizeProxies(config) {
     if (type === 'direct' || type === 'reject' || type === 'rematch' || type === 'tailscale' || type === 'dns')
       continue;
 
-    normalizedCandidates.push({ rawName: proxy.name, proxy: normalizeProxyName(proxy) });
+    const matches = nodeGroupConfigs.filter((definition) => definition.regex.test(toMatchableName(proxy.name)));
+    normalizedCandidates.push({
+      rawProxy: proxy,
+      matches,
+      legacyName: normalizeProxyName(proxy, false, matches).name,
+      normalized: normalizeProxyName(proxy, true, matches),
+    });
   }
 
-  const filteredCandidates = normalizedCandidates.filter(({ proxy }) => {
-    const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
+  const filteredCandidates = normalizedCandidates.filter(({ normalized: proxy, matches: matchedNodeGroups }) => {
     const isRateFiltered =
       (filterLowRateProxiesEnabled && matchedNodeGroups.some((group) => group.name === lowRateGroupName)) ||
       (filterHighRateProxiesEnabled && matchedNodeGroups.some((group) => group.name === highRateGroupName));
@@ -585,23 +641,46 @@ function filterAndNormalizeProxies(config) {
     return isRegionProxy || !excludeRegex.test(proxy.name);
   });
 
-  const renameMap = new Map();
   const normalizedProxies = [];
   const uniqueNames = new Set();
+  const legacyWinners = new Map();
+  const reserved = reservedPolicyNames();
+  const originalNames = new Set(originalProxies.map((proxy) => proxy?.name));
+  const unavailableAliases = new Set([...originalNames, ...customProxyConfigs.map((proxy) => proxy?.name)]);
+  const candidates = filteredCandidates;
+  const naturalNames = new Set(candidates.map(({ normalized }) => normalized.name));
 
-  for (const { rawName, proxy: normalized } of filteredCandidates) {
-    if (normalized.name !== rawName) {
-      renameMap.set(rawName, normalized.name);
+  for (const { rawProxy, normalized, legacyName, matches } of candidates) {
+    if (legacyWinners.has(legacyName)) {
+      renameMap.set(rawProxy.name, legacyWinners.get(legacyName));
+      continue;
     }
-    if (!uniqueNames.has(normalized.name)) {
-      uniqueNames.add(normalized.name);
-      normalizedProxies.push(normalized);
+    const canonical = normalized.name;
+    let name = canonical;
+    if (reserved.has(name) || uniqueNames.has(name)) {
+      do {
+        name = `节点-${name}`;
+      } while (reserved.has(name) || uniqueNames.has(name) || naturalNames.has(name) || unavailableAliases.has(name));
     }
+    legacyWinners.set(legacyName, name);
+    renameMap.set(rawProxy.name, name);
+    uniqueNames.add(name);
+    nodeGroupMatchCache.set(name, matches);
+    normalizedProxies.push(name === canonical ? normalized : { ...normalized, name });
   }
 
   const normalizedProxyNames = new Set(normalizedProxies.map((proxy) => proxy.name));
 
-  const filteredProxies = normalizedProxies.map((proxy) => fixDialerProxy(proxy, renameMap, normalizedProxyNames));
+  const filteredProxies = normalizedProxies.map((proxy) => {
+    const target = proxy['dialer-proxy'];
+    const assigned = renameMap.get(target) ?? target;
+    if (target && (assigned === proxy.name || (originalNames.has(target) && !renameMap.has(target)))) {
+      const copy = { ...proxy };
+      delete copy['dialer-proxy'];
+      return copy;
+    }
+    return fixDialerProxy(proxy, renameMap, normalizedProxyNames);
+  });
 
   if (!filteredProxies.length) {
     throw new Error('配置文件中未找到任何代理节点，请使用机场提供的配置文件进行覆写');
@@ -705,44 +784,144 @@ function buildNodeGroups(filteredProxies, customProxies) {
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表（用于重名判断）
  * @param {object[]} [customProxyList=customProxyConfigs] 自定义节点配置列表，默认取脚本顶部的静态配置
  */
-function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {
+function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs, subscriptionRenames = new Map()) {
   const chainEnabled = ruleOptionsEnable.链式代理;
 
   if (!customProxyList.length) {
     if (chainEnabled) {
       throw new Error('启用失败，请在脚本中添加自定义节点后尝试');
     }
-    return { customProxies: [], customProxyNames: [], customNodeGroup: null };
+    return { customProxies: [], customProxyNames: [], customNodeGroup: null, resolveCustomDialers: () => {} };
   }
 
-  const usedNames = new Set(filteredProxies.map((proxy) => proxy.name));
+  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const reserved = reservedPolicyNames();
   const customPrefix = '自建-';
   const customProxies = [];
-
-  for (const [index, proxy] of customProxyList.entries()) {
+  const customRenames = new Map();
+  const candidates = customProxyList.map((proxy, index) => {
     if (typeof proxy?.name !== 'string' || !proxy.name.trim()) {
       throw new Error(`自定义节点配置无效：第 ${index + 1} 个节点缺少有效的 name`);
     }
+    const matches = nodeGroupConfigs.filter((definition) => definition.regex.test(toMatchableName(proxy.name)));
+    return { proxy, matches, normalized: normalizeProxyName(proxy, true, matches) };
+  });
+  const naturalNames = new Set(candidates.flatMap(({ proxy, normalized }) => [proxy.name, normalized.name]));
 
-    const normalized = normalizeProxyName(proxy);
+  for (const { proxy, normalized, matches } of candidates) {
     let name = normalized.name;
-    while (usedNames.has(name)) {
-      const flag = name.match(flagRegex)?.[0];
-      name = flag ? `${flag} ${customPrefix}${name.slice(flag.length).trim()}` : `${customPrefix}${name}`;
+    if (usedNames.has(name) || reserved.has(name)) {
+      const prefix = name === '智能选择' ? '节点-' : customPrefix;
+      do {
+        name = normalizeProxyName({ name: `${prefix}${name}` }, true, matches).name.replace(`${prefix} `, prefix);
+      } while (usedNames.has(name) || reserved.has(name) || naturalNames.has(name));
     }
     usedNames.add(name);
+    nodeGroupMatchCache.set(name, matches);
+    if (!customRenames.has(proxy.name)) customRenames.set(proxy.name, name);
 
     let customProxy = name === normalized.name ? normalized : { ...normalized, name };
-    if (chainEnabled) {
-      if (customProxy['dialer-proxy'] !== dialerProxyName) {
-        customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
-      }
-    } else if ('dialer-proxy' in customProxy) {
-      customProxy = { ...customProxy };
-      delete customProxy['dialer-proxy'];
+    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
     }
     customProxies.push(customProxy);
   }
+
+  const resolveCustomDialers = (emittedGroups) => {
+    if (chainEnabled) return;
+    const policyTargets = new Set([
+      'DIRECT',
+      'REJECT',
+      'REJECT-DROP',
+      'PASS',
+      ...directProxyConfigs.map(({ name }) => name),
+      ...emittedGroups.map(({ name }) => name),
+    ]);
+    const groupsByName = new Map(emittedGroups.map((group) => [group.name, group]));
+    // Plan all name resolutions before validating them. A relay can reach
+    // this proxy through another proxy's dialer, not just group membership.
+    const plannedDialers = new Map(
+      [...filteredProxies, ...directProxyConfigs, ...customProxies].map((p) => [p.name, p['dialer-proxy']]),
+    );
+    const ambiguousGroups = [];
+    const affected = [];
+    for (const proxy of customProxies) {
+      const target = proxy['dialer-proxy'];
+      const assigned = subscriptionRenames.get(target) ?? customRenames.get(target);
+      if (assigned === undefined) {
+        if (target && !policyTargets.has(target) && !plannedDialers.has(target)) {
+          throw new Error(`自建节点「${proxy.name}」的中转「${target}」不存在，请明确指定有效的中转节点或策略组`);
+        }
+        if (target) affected.push({ proxy, target });
+        continue;
+      }
+      affected.push({ proxy, target });
+      // Preserve explicit group/built-in targets. Historical Concord Smart
+      // collisions follow the renamed subscription/custom node.
+      if (policyTargets.has(target) && target !== '智能选择') {
+        if (groupsByName.has(target)) ambiguousGroups.push({ proxy, target, assigned });
+      } else {
+        plannedDialers.set(proxy.name, assigned);
+      }
+    }
+    const reachesProxy = (target, proxyName, followDialers = true) => {
+      const pending = [target];
+      const visited = new Set();
+      while (pending.length) {
+        const name = pending.pop();
+        if (name === proxyName) return true;
+        if (visited.has(name)) continue;
+        visited.add(name);
+        pending.push(...(groupsByName.get(name)?.proxies || []));
+        const dialer = plannedDialers.get(name);
+        if (followDialers && dialer) pending.push(dialer);
+      }
+      return false;
+    };
+    // Direct group membership cannot be repaired by changing another
+    // proxy's dialer. Resolve those cases first, then use a stable name order.
+    ambiguousGroups.sort((a, b) => {
+      const aDirect = reachesProxy(a.target, a.proxy.name, false);
+      const bDirect = reachesProxy(b.target, b.proxy.name, false);
+      if (aDirect !== bDirect) return aDirect ? -1 : 1;
+      return a.proxy.name < b.proxy.name ? -1 : a.proxy.name > b.proxy.name ? 1 : 0;
+    });
+    // Only choose a distinct alias when it cannot lead back through any
+    // planned dialer.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { proxy, target, assigned } of ambiguousGroups) {
+        if (plannedDialers.get(proxy.name) !== target || assigned === target || assigned === proxy.name) continue;
+        if (reachesProxy(target, proxy.name) && !reachesProxy(assigned, proxy.name)) {
+          plannedDialers.set(proxy.name, assigned);
+          changed = true;
+        }
+      }
+    }
+    // Restore every original group that is now safe in the settled graph.
+    // Restoration is monotonic: each rewritten proxy is restored at most once.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { proxy, target } of ambiguousGroups) {
+        if (plannedDialers.get(proxy.name) === target || reachesProxy(target, proxy.name)) continue;
+        plannedDialers.set(proxy.name, target);
+        changed = true;
+      }
+    }
+    for (const { proxy, target } of affected) {
+      const resolved = plannedDialers.get(proxy.name);
+      if (reachesProxy(resolved, proxy.name)) {
+        throw new Error(`自建节点「${proxy.name}」的中转「${target}」存在循环引用，请明确指定无循环的中转节点或策略组`);
+      }
+    }
+    for (let index = 0; index < customProxies.length; index++) {
+      const proxy = customProxies[index];
+      const resolved = plannedDialers.get(proxy.name);
+      if (resolved !== proxy['dialer-proxy']) {
+        customProxies[index] = { ...proxy, 'dialer-proxy': resolved };
+      }
+    }
+  };
 
   const customProxyNames = customProxies.map((proxy) => proxy.name);
 
@@ -757,6 +936,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     customProxies,
     customProxyNames,
     customNodeGroup,
+    resolveCustomDialers,
   };
 }
 
@@ -906,7 +1086,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     }
 
     const functionalGroupProxyNames = group.reject
-      ? ['REJECT', 'REJECT-DROP', 'PASS']
+      ? ['PASS', 'REJECT', 'REJECT-DROP']
       : [
           '默认代理',
           ...customNodeGroupNames,
@@ -2110,9 +2290,14 @@ function validateUniqueNames(proxies, proxyGroups) {
 function main(config) {
   const newConfig = {};
 
-  const filteredProxies = filterAndNormalizeProxies(config);
+  const subscriptionRenames = new Map();
+  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);
 
-  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
+  const { customProxies, customProxyNames, customNodeGroup, resolveCustomDialers } = buildCustomGroup(
+    filteredProxies,
+    customProxyConfigs,
+    subscriptionRenames,
+  );
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
@@ -2182,7 +2367,6 @@ function main(config) {
     'dns-hijack': ['any:53', 'tcp://any:53'],
   };
 
-  const proxies = [...mappedProxies, ...customProxies, ...directProxyConfigs];
   const proxyGroups = [
     globalGroup,
     ...functionalGroups,
@@ -2191,6 +2375,8 @@ function main(config) {
     directGroup,
     ...generatedNodeGroups,
   ];
+  resolveCustomDialers(proxyGroups);
+  const proxies = [...mappedProxies, ...customProxies, ...directProxyConfigs];
   validateUniqueNames(proxies, proxyGroups);
 
   newConfig['proxies'] = proxies;

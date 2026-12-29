@@ -1829,6 +1829,12 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
   // ---------------- 输出结构不变量 ----------------
   h.section('集成测试 · 输出结构不变量');
 
+  h.test('非数组 proxies 与空订阅行为一致', () => {
+    for (const proxies of [[], undefined, null, {}, 'invalid', 42]) {
+      h.assertThrows(() => api.main({ proxies }), /未找到任何代理节点/);
+    }
+  });
+
   h.test('局域网默认关闭，名称冲突仍安全分配，空名称节点过滤', () => {
     const cfg = fx.typicalSubscription();
     const raw = cfg.proxies[0];
@@ -1850,7 +1856,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertEqual(typeof value, 'boolean', `ruleOptionsEnable.${name} 应为布尔值`);
     }
 
-    const serviceConfigs = [...api.baseGroups, ...api.functionalGroupConfigs, ...api.nodeGroupConfigs];
+    const serviceConfigs = [...api.baseGroupConfigs, ...api.functionalGroupConfigs, ...api.nodeGroupConfigs];
     const serviceNames = serviceConfigs.map((svc) => svc.name);
     h.assertEqual(new Set(serviceNames).size, serviceNames.length, 'serviceConfigs 名称不应重复');
     for (const svc of serviceConfigs) {
@@ -1863,7 +1869,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         `nodeGroupDefinitions「${nodeGroupDef.name}」缺少布尔开关`,
       );
     }
-    for (const baseGroup of api.baseGroups) {
+    for (const baseGroup of api.baseGroupConfigs) {
       h.assert(serviceNames.includes(baseGroup.name), `基础策略组「${baseGroup.name}」应包含在 serviceConfigs 中`);
     }
 
