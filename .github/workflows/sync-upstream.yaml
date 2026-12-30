@@ -90,7 +90,16 @@ jobs:
                 # 避免上游移除/改写这些保护条件。其他上游测试文件仍正常合并。
                 git checkout --ours -- "$file"
                 ;;
-              Config/mihomoConfig.yaml|Config/mihomoConfigLite.yaml|Config/concordConfig.yaml|Script/Script.js|Script/mihomoScriptLite.js|Script/mihomoScript.js|Script/concordScript.js|Script/concordScriptLite.js)
+              Config/mihomoConfigLite.yaml|Config/concordConfigLite.yaml)
+                # 上游已停止提供精简静态配置。保留 NetWeave 的现有订阅路径，
+                # 不因上游删除文件而丢失完整配置；若上游仍有版本，则重放最新版本。
+                if git cat-file -e "upstream/main:$file" 2>/dev/null; then
+                  git checkout --theirs -- "$file"
+                else
+                  git checkout --ours -- "$file"
+                fi
+                ;;
+              Config/mihomoConfig.yaml|Config/concordConfig.yaml|Script/Script.js|Script/mihomoScriptLite.js|Script/mihomoScript.js|Script/concordScript.js|Script/concordScriptLite.js)
                 # 核心文件先采用上游最新结构，再统一重放 NetWeave 的最小语义 patch。
                 git checkout --theirs -- "$file"
                 ;;
@@ -130,7 +139,7 @@ jobs:
           python3 .github/scripts/preserve_airport_dns.py
           python3 .github/scripts/preserve_sofascore.py
           python3 .github/scripts/preserve_service_nodes.py
-          prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js
+          prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Config/concordConfigLite.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js
           prettier --write Test/suites/integration.js
           if [ -f Script/mihomoScriptLite.js ]; then
             cp Script/Script.js Script/mihomoScriptLite.js
@@ -146,6 +155,7 @@ jobs:
             Script/Script.js
             Script/mihomoScript.js
             Config/concordConfig.yaml
+            Config/concordConfigLite.yaml
             Script/concordScript.js
             Script/concordScriptLite.js
           )
@@ -195,7 +205,7 @@ jobs:
 
       - name: Commit protected downstream changes
         run: |
-          git add Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js Test/suites/integration.js
+          git add Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Config/concordConfigLite.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js Test/suites/integration.js
           if [ -f Script/mihomoScriptLite.js ]; then
             git add -- Script/mihomoScriptLite.js
           fi
