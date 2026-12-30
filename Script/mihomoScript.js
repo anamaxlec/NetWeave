@@ -185,7 +185,7 @@ const directProxyConfigs = [
 ];
 
 // 图标 URL 公共前缀
-const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/';
+const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/';
 
 // 规则集 URL 公共前缀
 const ruleSetBaseUrl = 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/';
@@ -295,14 +295,14 @@ const nodeGroupConfigs = [
     type: 'rate',
     regex:
       /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|(?=$|\s|[.．٫,，](?!\p{Nd}))))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
-    icon: `${iconBaseUrl}Available.svg`,
+    icon: `${iconBaseUrl}RateLow.svg`,
   },
   {
     name: highRateGroupName,
     type: 'rate',
     regex:
       /(?:[*×✕✖⨯⨉x](?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?)|(?:(?<![\d.])(?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?(?:倍|[*×✕✖⨯⨉x]))/i,
-    icon: `${iconBaseUrl}Airport.svg`,
+    icon: `${iconBaseUrl}RateHigh.svg`,
   },
 
   {
@@ -468,6 +468,7 @@ const baseGroupConfigs = [
 const functionalGroupConfigs = [
   {
     name: 'BT',
+    icon: `${iconBaseUrl}BT.svg`,
     baseOption: selectBaseOption,
     direct: true,
     defaultSelected: '直连',
@@ -532,7 +533,7 @@ const functionalGroupConfigs = [
         'path-in-bundle': 'geo/geosite/google-gemini.mrs',
       },
     },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png',
+    icon: `${iconBaseUrl}Gemini.svg`,
     rules: [
       'DOMAIN-SUFFIX,gemini.google.com,Gemini',
       'DOMAIN-SUFFIX,gemini.google,Gemini',
@@ -562,7 +563,7 @@ const functionalGroupConfigs = [
         'path-in-bundle': 'geo/geosite/openai.mrs',
       },
     },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
+    icon: `${iconBaseUrl}OpenAI.svg`,
     rules: [
       'DOMAIN-SUFFIX,openai.com,OpenAI',
       'DOMAIN-SUFFIX,chatgpt.com,OpenAI',
@@ -595,7 +596,7 @@ const functionalGroupConfigs = [
         'path-in-bundle': 'geo/geosite/anthropic.mrs',
       },
     },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
+    icon: `${iconBaseUrl}Anthropic.svg`,
     rules: ['RULE-SET,anthropic,Anthropic'],
   },
   {
@@ -739,14 +740,14 @@ const functionalGroupConfigs = [
         path: './ruleset/nintendo.mrs',
       },
     },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',
+    icon: `${iconBaseUrl}Nintendo.svg`,
     rules: ['RULE-SET,nintendo,Nintendo'],
   },
   {
     name: 'SofaScore',
     baseOption: selectBaseOption,
     direct: true,
-    icon: `${iconBaseUrl}WorldMap.svg`,
+    icon: `${iconBaseUrl}SofaScore.svg`,
     rules: [
       'DOMAIN-SUFFIX,sofascore.com,SofaScore',
       'DOMAIN-SUFFIX,sofascore.app,SofaScore',
@@ -815,7 +816,7 @@ const functionalGroupConfigs = [
         'path-in-bundle': 'geo/geoip/twitter.mrs',
       },
     },
-    icon: `${iconBaseUrl}Twitter.svg`,
+    icon: `${iconBaseUrl}X.svg`,
     rules: ['RULE-SET,twitter,Twitter'],
     ipRules: ['RULE-SET,twitter_ip,Twitter'],
   },
@@ -1026,7 +1027,7 @@ const functionalGroupConfigs = [
         'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
       },
     },
-    icon: `${iconBaseUrl}OpenAI.svg`,
+    icon: `${iconBaseUrl}AI.svg`,
     rules: ['RULE-SET,ai,AI'],
   },
 ];

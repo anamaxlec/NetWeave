@@ -1,5 +1,35 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+const ICON_BASE = 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/';
+const specificIcons = {
+  AI: 'AI.svg',
+  BT: 'BT.svg',
+  Gemini: 'Gemini.svg',
+  Anthropic: 'Anthropic.svg',
+  OpenAI: 'OpenAI.svg',
+  Nintendo: 'Nintendo.svg',
+  SofaScore: 'SofaScore.svg',
+  Twitter: 'X.svg',
+  低倍率节点: 'RateLow.svg',
+  高倍率节点: 'RateHigh.svg',
+};
+
+function verifyGroupIcon(h, group, label) {
+  h.assert(
+    typeof group.icon === 'string' && group.icon.startsWith(ICON_BASE),
+    `${label}｜${group.name} 缺少本仓库 SVG 图标`,
+  );
+  const filename = group.icon.slice(ICON_BASE.length);
+  h.assert(/^[A-Za-z0-9_-]+\.svg$/.test(filename), `${label}｜${group.name} 图标路径异常`);
+  h.assert(fs.existsSync(path.resolve(__dirname, '../../Icons/svg', filename)), `${label}｜${filename} 不存在`);
+  const expected =
+    specificIcons[group.name] ||
+    (group.name.endsWith('-自动选择') ? 'Auto.svg' : group.name.endsWith('-智能选择') ? 'Smart.svg' : null);
+  if (expected) h.assertEqual(filename, expected, `${label}｜${group.name} 图标错配`);
+}
+
 const groupByName = (groups, name) => groups.find((g) => g.name === name);
 const proxyNames = (proxies) => proxies.map((p) => p.name);
 
@@ -40,6 +70,7 @@ function verifyOutputInvariants(h, api, out, label) {
   h.assert(!proxyNameList.some((name) => groupNameList.includes(name)), `${label}｜节点与组名称不得重复`);
 
   for (const group of out['proxy-groups']) {
+    verifyGroupIcon(h, group, label);
     h.assert(Array.isArray(group.proxies), `${label}｜策略组「${group.name}」缺少 proxies 列表`);
     for (const member of group.proxies) {
       h.assert(member !== group.name, `${label}｜策略组「${group.name}」不得自引用`);
@@ -1215,7 +1246,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         h.assertEqual(smart['exclude-type'], 'direct', '智能选择组应排除 direct');
         h.assertEqual(
           smart.icon,
-          'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+          'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg',
           '智能选择组图标应为 Smart.svg',
         );
         h.assertDeep(
@@ -1393,7 +1424,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertEqual(smart.hidden, true, 'Smart 组应隐藏');
       h.assertEqual(
         smart.icon,
-        'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+        'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg',
         '智能选择组图标应为 Smart.svg',
       );
       h.assertDeep(smart.proxies, ['🇭🇰 香港 A'], 'Smart 组成员应只含对应地区节点');
@@ -1645,7 +1676,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertEqual(smart['exclude-type'], 'direct', '智能选择组应排除 direct');
       h.assertEqual(
         smart.icon,
-        'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+        'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg',
         '智能选择组图标应为 Smart.svg',
       );
       h.assertDeep(
@@ -1966,6 +1997,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
 
     const serviceConfigs = [...api.baseGroupConfigs, ...api.functionalGroupConfigs, ...api.nodeGroupConfigs];
     const serviceNames = serviceConfigs.map((svc) => svc.name);
+    for (const svc of serviceConfigs) verifyGroupIcon(h, svc, '静态组定义');
     h.assertEqual(new Set(serviceNames).size, serviceNames.length, 'serviceConfigs 名称不应重复');
     for (const svc of serviceConfigs) {
       h.assertEqual(typeof api.ruleOptionsEnable[svc.name], 'boolean', `serviceConfigs「${svc.name}」缺少布尔开关`);
@@ -2015,6 +2047,43 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     outputs.push([
       '链式代理',
       withOptions(chainApi, { 链式代理: true }, () => chainApi.main(fx.typicalSubscription())),
+    ]);
+
+    outputs.push([
+      '所有可选分流和地区组',
+      withOptions(
+        api,
+        Object.fromEntries(
+          [...api.baseGroupConfigs, ...api.functionalGroupConfigs, ...api.nodeGroupConfigs].map((g) => [g.name, true]),
+        ),
+        () => {
+          const cfg = fx.typicalSubscription();
+          for (const [index, name] of [
+            '🇰🇷 韩国',
+            '🇬🇧 英国',
+            '🇫🇷 法国',
+            '🇨🇦 加拿大',
+            '🇦🇺 澳大利亚',
+            '🇷🇺 俄罗斯',
+            '🇮🇳 印度',
+            '🇲🇾 马来西亚',
+          ].entries()) {
+            cfg.proxies.push({
+              name: name + ' icon test',
+              type: 'ss',
+              server: `icon-${index}.example.com`,
+              port: 443,
+              cipher: 'aes-256-gcm',
+              password: 'x',
+            });
+          }
+          const out = api.main(cfg);
+          for (const g of [...api.baseGroupConfigs, ...api.functionalGroupConfigs]) {
+            h.assert(groupByName(out['proxy-groups'], g.name), `启用后缺少分组 ${g.name}`);
+          }
+          return out;
+        },
+      ),
     ]);
 
     for (const [label, out] of outputs) verifyOutputInvariants(h, api, out, label);

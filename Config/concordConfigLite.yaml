@@ -238,7 +238,7 @@ group_common_smart:
     tolerance: 30,
     include-all: true,
     exclude-type: 'direct',
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg',
     hidden: true,
   }
 
@@ -325,122 +325,132 @@ proxy-groups:
         '智能选择',
         '其他节点',
       ]
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Proxy.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Proxy.svg'
 
   - name: '手动选择'
     <<: *group_common_select
     include-all: true
     exclude-type: 'direct'
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Static.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Static.svg'
 
   - name: '智能选择'
     <<: *group_common_smart
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: 'Google'
     <<: [*group_common_select, *proxies_default]
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Google.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Google.svg'
 
   - name: 'AI'
     <<: [*group_common_select, *proxies_default]
     default-selected: '美国'
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/OpenAI.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/AI.svg'
 
   - name: 'Telegram'
     <<: [*group_common_select, *proxies_default]
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Telegram.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Telegram.svg'
 
   - name: 'Steam'
     <<: [*group_common_select, *proxies_direct]
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Steam.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Steam.svg'
 
   - name: 'AdBlock'
     <<: [*group_common_select, *proxies_reject]
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/AdBlock.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/AdBlock.svg'
 
   - name: '漏网之鱼'
     <<: [*group_common_select, *proxies_direct]
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Stack.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Stack.svg'
 
   - name: '直连'
     <<: *group_common_select
     proxies: ['🇨🇳 直连 | 双栈', '🇨🇳 直连 | IPv4优先', '🇨🇳 直连 | IPv6优先', '🇨🇳 直连 | 仅IPv4', '🇨🇳 直连 | 仅IPv6']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/China.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/China.svg'
 
   # 定义节点策略组（地区 / 倍率 / 家宽 / 其他）
   - name: '香港'
     <<: [*group_common_select, *HK_filter]
     include-all: true
     proxies: ['香港-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/HongKong.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/HongKong.svg'
   - name: '香港-智能选择'
     <<: [*group_common_smart, *HK_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '日本'
     <<: [*group_common_select, *JP_filter]
     include-all: true
     proxies: ['日本-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Japan.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Japan.svg'
   - name: '日本-智能选择'
     <<: [*group_common_smart, *JP_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '美国'
     <<: [*group_common_select, *US_filter]
     include-all: true
     proxies: ['美国-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/America.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/America.svg'
   - name: '美国-智能选择'
     <<: [*group_common_smart, *US_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '新加坡'
     <<: [*group_common_select, *SG_filter]
     include-all: true
     proxies: ['新加坡-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Singapore.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Singapore.svg'
   - name: '新加坡-智能选择'
     <<: [*group_common_smart, *SG_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '台湾'
     <<: [*group_common_select, *TW_filter]
     include-all: true
     proxies: ['台湾-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Taiwan.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Taiwan.svg'
   - name: '台湾-智能选择'
     <<: [*group_common_smart, *TW_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '低倍率节点'
     <<: [*group_common_select, *low_filter]
     include-all: true
     proxies: ['低倍率节点-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Available.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/RateLow.svg'
   - name: '低倍率节点-智能选择'
     <<: [*group_common_smart, *low_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '高倍率节点'
     <<: [*group_common_select, *high_filter]
     include-all: true
     proxies: ['高倍率节点-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Airport.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/RateHigh.svg'
   - name: '高倍率节点-智能选择'
     <<: [*group_common_smart, *high_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '家宽节点'
     <<: [*group_common_select, *home_filter]
     include-all: true
     proxies: ['家宽节点-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Home.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Home.svg'
   - name: '家宽节点-智能选择'
     <<: [*group_common_smart, *home_filter]
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
   - name: '其他节点'
     <<: [*group_common_select, *exclude_filter]
     include-all: true
     exclude-type: 'direct'
     proxies: ['其他节点-智能选择']
-    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/WorldMap.svg'
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/WorldMap.svg'
   - name: '其他节点-智能选择'
     <<: [*group_common_smart, *exclude_filter]
 
-# --- 路由规则 (Rules) ---
+    # --- 路由规则 (Rules) ---
+    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Smart.svg'
 
 rules:
   # 广告拦截

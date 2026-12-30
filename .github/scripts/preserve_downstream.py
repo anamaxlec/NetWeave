@@ -460,7 +460,7 @@ def ensure_nintendo(text, path):
     if path.suffix == '.js':
         pairs = [
             ("  Steam: true, // Steam游戏平台\n", "  Nintendo: true, // 任天堂游戏平台\n"),
-            ("  {\n    name: 'Steam',\n", "  {\n    name: 'Nintendo',\n    baseOption: selectBaseOption,\n    direct: true,\n    providers: {\n      nintendo: {\n        ...ruleProviderCommonDomain,\n        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',\n        path: './ruleset/nintendo.mrs',\n      },\n    },\n    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',\n    rules: ['RULE-SET,nintendo,Nintendo'],\n  },\n"),
+            ("  {\n    name: 'Steam',\n", "  {\n    name: 'Nintendo',\n    baseOption: selectBaseOption,\n    direct: true,\n    providers: {\n      nintendo: {\n        ...ruleProviderCommonDomain,\n        url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs',\n        path: './ruleset/nintendo.mrs',\n      },\n    },\n    icon: `${iconBaseUrl}Nintendo.svg`,\n    rules: ['RULE-SET,nintendo,Nintendo'],\n  },\n"),
         ]
         domain_base = js_domain_provider_base(text)
         pairs = [(anchor, block.replace("...ruleProviderCommonDomain,", f"...{domain_base},"))
@@ -468,7 +468,7 @@ def ensure_nintendo(text, path):
     else:
         pairs = [
             ("  steam:\n", "  nintendo:\n    <<: *rule_providers_domain\n    url: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/nintendo.mrs'\n    path: './ruleset/nintendo.mrs'\n"),
-            ("  - name: 'Steam'\n", "  - name: 'Nintendo'\n    <<: [*group_common_select, *proxies_direct]\n    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png'\n\n"),
+            ("  - name: 'Steam'\n", "  - name: 'Nintendo'\n    <<: [*group_common_select, *proxies_direct]\n    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Nintendo.svg'\n\n"),
             ("  - RULE-SET,steam,Steam\n", "  - RULE-SET,nintendo,Nintendo\n"),
         ]
     for anchor, block in pairs:

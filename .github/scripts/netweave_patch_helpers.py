@@ -5,7 +5,7 @@ import re
 
 TW_REGION = '台湾'
 TW_PATTERN = '🇹🇼|台湾|台北|高雄|(?<![A-Za-z])TWN?(?![A-Za-z])|taiwan'
-TW_DIRECT_ICON = 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Taiwan.svg'
+TW_DIRECT_ICON = 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Taiwan.svg'
 
 
 def parse_string_list_field(text, key):

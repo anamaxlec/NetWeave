@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Artificial intelligence</title>
+  <defs>
+    <linearGradient id="ai" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#3F38D9"/>
+      <stop offset="1" stop-color="#9C6CF7"/>
+    </linearGradient>
+  </defs>
+  <rect x="192" y="192" width="640" height="640" rx="140" fill="url(#ai)"/>
+  <g fill="none" stroke="#7367EB" stroke-width="68" stroke-linecap="round">
+    <path d="M350 88V192M512 88V192M674 88V192M350 832V936M512 832V936M674 832V936M88 350H192M88 512H192M88 674H192M832 350H936M832 512H936M832 674H936"/>
+  </g>
+  <path fill="#FFFFFF" d="M512 296C539 437 587 485 728 512C587 539 539 587 512 728C485 587 437 539 296 512C437 485 485 437 512 296Z"/>
+</svg>
