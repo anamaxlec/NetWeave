@@ -16,7 +16,7 @@ SERVICE = (
     "    name: 'SofaScore',\n"
     "    baseOption: selectBaseOption,\n"
     "    direct: true,\n"
-    "    icon: `${iconBaseUrl}WorldMap.svg`,\n"
+    "    icon: `${iconBaseUrl}SofaScore.svg`,\n"
     "    rules: [\n"
     + ''.join(f"      'DOMAIN-SUFFIX,{domain},SofaScore',\n" for domain in DOMAINS)
     + "    ],\n"

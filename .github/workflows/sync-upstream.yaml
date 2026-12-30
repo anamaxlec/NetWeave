@@ -23,6 +23,9 @@ on:
       - '.github/scripts/preserve_sofascore.py'
       - 'Test/test_netweave_sofascore.py'
       - '.github/scripts/preserve_service_nodes.py'
+      - '.github/scripts/preserve_icons.py'
+      - 'Test/test_netweave_icons.py'
+      - 'Icons/svg/**'
       - 'Test/test_netweave_service_nodes.py'
 
 permissions:
@@ -70,6 +73,10 @@ jobs:
             case "$file" in
               README.md)
                 # README 是 NetWeave 自己的项目说明。
+                git checkout --ours -- "$file"
+                ;;
+              Icons/svg/AI.svg|Icons/svg/Anthropic.svg|Icons/svg/BT.svg|Icons/svg/Gemini.svg|Icons/svg/Nintendo.svg|Icons/svg/RateHigh.svg|Icons/svg/RateLow.svg|Icons/svg/SofaScore.svg|Icons/svg/X.svg|Icons/NETWEAVE-SOURCES.md)
+                # NetWeave 独立维护的分组图标；保留本仓库的识别标记。
                 git checkout --ours -- "$file"
                 ;;
               AGENT.md|Icons/*)
@@ -139,6 +146,7 @@ jobs:
           python3 .github/scripts/preserve_airport_dns.py
           python3 .github/scripts/preserve_sofascore.py
           python3 .github/scripts/preserve_service_nodes.py
+          python3 .github/scripts/preserve_icons.py
           prettier --write Config/mihomoConfig.yaml Config/mihomoConfigLite.yaml Config/concordConfig.yaml Config/concordConfigLite.yaml Script/Script.js Script/mihomoScript.js Script/concordScript.js Script/concordScriptLite.js
           prettier --write Test/suites/integration.js
           if [ -f Script/mihomoScriptLite.js ]; then
@@ -173,6 +181,7 @@ jobs:
           python3 .github/scripts/preserve_airport_dns.py
           python3 .github/scripts/preserve_sofascore.py
           python3 .github/scripts/preserve_service_nodes.py
+          python3 .github/scripts/preserve_icons.py
           prettier --write "${files[@]}"
           if [ -f Script/mihomoScriptLite.js ]; then
             cp Script/Script.js Script/mihomoScriptLite.js

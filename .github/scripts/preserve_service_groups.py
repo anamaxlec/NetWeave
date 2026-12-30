@@ -12,7 +12,7 @@ SERVICES = [
         'provider': 'google_gemini',
         'url': 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/google-gemini.mrs',
         'comment': 'Google Gemini / AI Studio / NotebookLM 等',
-        'icon': 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png',
+        'icon': 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Gemini.svg',
         'default': '美国',
     },
     {
@@ -20,7 +20,7 @@ SERVICES = [
         'provider': 'openai',
         'url': 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/openai.mrs',
         'comment': 'OpenAI / ChatGPT / Codex',
-        'icon': 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
+        'icon': 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/OpenAI.svg',
         'default': '美国',
     },
     {
@@ -28,7 +28,7 @@ SERVICES = [
         'provider': 'anthropic',
         'url': 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/anthropic.mrs',
         'comment': 'Anthropic / Claude',
-        'icon': 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png',
+        'icon': 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/Anthropic.svg',
         'default': '美国',
     },
     {
@@ -36,7 +36,7 @@ SERVICES = [
         'provider': 'github',
         'url': 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/github.mrs',
         'comment': 'GitHub / Copilot',
-        'icon': 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/GitHub.png',
+        'icon': 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/GitHub.svg',
         'default': None,
     },
 ]

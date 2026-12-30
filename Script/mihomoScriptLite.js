@@ -156,7 +156,7 @@ const directProxyConfigs = [
 ];
 
 // 图标 URL 公共前缀
-const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/';
+const iconBaseUrl = 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/';
 
 // 规则集 URL 公共前缀
 const ruleSetBaseUrl = 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/';
@@ -209,14 +209,14 @@ const nodeGroupConfigs = [
     type: 'rate',
     regex:
       /^(?!.*(?:剩|期)).*(?:(?<![\p{Nd}.])(?<!\p{Nd}[．٫,，])0(\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\.(?:[0-4][0-9]*|50*)(?!\p{Nd}|[.．٫,，]\p{Nd})|(?=$|\s|[.．٫,，](?!\p{Nd}))))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/iu,
-    icon: `${iconBaseUrl}Available.svg`,
+    icon: `${iconBaseUrl}RateLow.svg`,
   },
   {
     name: highRateGroupName,
     type: 'rate',
     regex:
       /(?:[*×✕✖⨯⨉x](?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?)|(?:(?<![\d.])(?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?(?:倍|[*×✕✖⨯⨉x]))/i,
-    icon: `${iconBaseUrl}Airport.svg`,
+    icon: `${iconBaseUrl}RateHigh.svg`,
   },
 
   {
@@ -382,6 +382,7 @@ const baseGroupConfigs = [
 const functionalGroupConfigs = [
   {
     name: 'BT',
+    icon: `${iconBaseUrl}BT.svg`,
     baseOption: selectBaseOption,
     direct: true,
     defaultSelected: '直连',
@@ -436,7 +437,7 @@ const functionalGroupConfigs = [
         'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
       },
     },
-    icon: `${iconBaseUrl}OpenAI.svg`,
+    icon: `${iconBaseUrl}AI.svg`,
     rules: [
       'RULE-SET,ai,AI',
       'DOMAIN,cdn.usefathom.com,AI',
@@ -476,14 +477,14 @@ const functionalGroupConfigs = [
         path: './ruleset/nintendo.mrs',
       },
     },
-    icon: 'https://fastly.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Nintendo.png',
+    icon: `${iconBaseUrl}Nintendo.svg`,
     rules: ['RULE-SET,nintendo,Nintendo'],
   },
   {
     name: 'SofaScore',
     baseOption: selectBaseOption,
     direct: true,
-    icon: `${iconBaseUrl}WorldMap.svg`,
+    icon: `${iconBaseUrl}SofaScore.svg`,
     rules: [
       'DOMAIN-SUFFIX,sofascore.com,SofaScore',
       'DOMAIN-SUFFIX,sofascore.app,SofaScore',

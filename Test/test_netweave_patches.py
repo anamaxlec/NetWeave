@@ -344,7 +344,8 @@ class NetWeavePatchTests(unittest.TestCase):
         bt_group = (
             "  - name: 'BT'\n"
             "    <<: [*group_common_select, *proxies_direct]\n"
-            "    default-selected: '直连'\n\n"
+            "    default-selected: '直连'\n"
+            "    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/BT.svg'\n\n"
         )
         for names in (
             ("Gemini", "OpenAI", "Anthropic", "GitHub", "Google"),

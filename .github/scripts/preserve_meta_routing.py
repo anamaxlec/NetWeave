@@ -63,7 +63,7 @@ def patch_static(text):
 # primary endpoints even when a client's bundled rule sets are older.
 DEDICATED_AI = (
     (
-        'Gemini', 'google_gemini', 'google-gemini', 'Google.svg',
+        'Gemini', 'google_gemini', 'google-gemini', 'Gemini.svg',
         (
             ('DOMAIN-SUFFIX', 'gemini.google.com'),
             ('DOMAIN-SUFFIX', 'gemini.google'),
@@ -195,7 +195,7 @@ def patch_full_static(text):
             text = text.replace("  - name: 'Google'\n", (
                 f"  - name: '{name}'\n"
                 "    default-selected: '美国'\n" + group_match['anchors']
-                + f"    icon: 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/{icon}'\n\n"
+                + f"    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/{icon}'\n\n"
                 + "  - name: 'Google'\n"
             ), 1)
         anchor = '  - RULE-SET,google,Google\n'

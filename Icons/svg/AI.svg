@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Artificial intelligence</title>
+  <defs>
+    <linearGradient id="ai" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#2864E9"/>
+      <stop offset="1" stop-color="#9063EC"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ai)" fill-rule="evenodd" d="M72 838 289 186H443L660 838H511L469 703H263L221 838ZM299 584H433L366 366ZM708 186H957V316H900V708H957V838H708V708H765V316H708Z"/>
+</svg>

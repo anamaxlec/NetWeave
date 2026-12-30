@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>BitTorrent peer-to-peer transfer</title>
+  <defs>
+    <linearGradient id="download" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#66DAD8"/>
+      <stop offset="1" stop-color="#0DA899"/>
+    </linearGradient>
+    <linearGradient id="upload" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#4879E8"/>
+      <stop offset="1" stop-color="#59B6FA"/>
+    </linearGradient>
+  </defs>
+  <path d="M317 190V772M155 610 317 772 479 610" fill="none" stroke="url(#download)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M707 834V252M545 414 707 252 869 414" fill="none" stroke="url(#upload)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="317" cy="190" r="78" fill="#66DAD8"/>
+  <circle cx="707" cy="834" r="78" fill="#4879E8"/>
+</svg>

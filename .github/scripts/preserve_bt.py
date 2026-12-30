@@ -55,6 +55,7 @@ def patch_js_text(text, path):
         group = (
             "  {\n"
             "    name: 'BT',\n"
+            "    icon: `${iconBaseUrl}BT.svg`,\n"
             "    baseOption: selectBaseOption,\n"
             "    direct: true,\n"
             "    defaultSelected: '直连',\n"
@@ -91,7 +92,8 @@ def patch_static_text(text, path):
         group = (
             "  - name: 'BT'\n"
             "    <<: [*group_common_select, *proxies_direct]\n"
-            "    default-selected: '直连'\n\n"
+            "    default-selected: '直连'\n"
+            "    icon: 'https://fastly.jsdelivr.net/gh/anamaxlec/NetWeave@main/Icons/svg/BT.svg'\n\n"
         )
         text = replace_once(text, anchor, group + anchor, path)
     elif bt_pos > first_pos:
