@@ -31,10 +31,38 @@ from preserve_upstream_compat import (
     UPSTREAM_LOW_RATE_FRAGMENT,
     NETWEAVE_LOW_RATE_FRAGMENT,
 )
-from preserve_downstream import ensure_static_fcm_ipv6_prefer
+from preserve_downstream import ensure_static_fcm_ipv6_prefer, remove_crypto_js, remove_crypto_static
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_crypto_removal_preserves_adjacent_groups_and_flags(self):
+        js = (
+            "const options = {\n  Crypto: false, // crypto\n  PayPal: false, // paypal\n};\n"
+            "const groups = [\n  {\n    name: 'Crypto',\n    providers: { nested: true },\n  },\n"
+            "  {\n    name: 'PayPal',\n  },\n  {\n    name: 'Patreon',\n  },\n  {\n    name: 'EHentai',\n  },\n];\n"
+        )
+        for flag in ('true', 'false'):
+            patched = remove_crypto_js(js.replace('Crypto: false', f'Crypto: {flag}'))
+            self.assertNotIn('Crypto', patched)
+            self.assertIn('PayPal: false', patched)
+            for name in ('PayPal', 'Patreon', 'EHentai'):
+                self.assertIn(f"name: '{name}'", patched)
+            self.assertEqual(remove_crypto_js(patched), patched)
+
+        yaml = (
+            "rule-providers:\n  cryptocurrency:\n    url: crypto\n"
+            "  paypal:\n    url: paypal\n  patreon:\n    url: patreon\n"
+            "proxy-groups:\n  - name: 'Crypto'\n    type: select\n\n"
+            "  - name: 'PayPal'\n    type: select\n\n  - name: 'Patreon'\n    type: select\n"
+            "rules:\n  - RULE-SET,cryptocurrency,Crypto\n  - RULE-SET,paypal,PayPal\n"
+        )
+        patched = remove_crypto_static(yaml)
+        self.assertNotIn('cryptocurrency', patched)
+        self.assertNotIn("'Crypto'", patched)
+        for keep in ('  paypal:', "name: 'PayPal'", '  patreon:', "name: 'Patreon'", 'RULE-SET,paypal,PayPal'):
+            self.assertIn(keep, patched)
+        self.assertEqual(remove_crypto_static(patched), patched)
+
     def test_adblock_default_pass_replay(self):
         old = "['REJECT', 'REJECT-DROP', 'PASS']"
         new = "['PASS', 'REJECT', 'REJECT-DROP']"

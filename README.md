@@ -232,6 +232,8 @@ https://raw.githubusercontent.com/anamaxlec/NetWeave/main/Script/Script.js
 
 全量版包含更多独立分流策略组；精简版保留核心分流逻辑，适合不需要大量策略组的场景。
 
+上游于 2026-12-30 停止维护两份精简静态配置；NetWeave 保留原有文件、订阅链接及 PNG 图标资源，避免已有配置失效。精简覆写脚本仍随上游同步。全量覆写新增七个可选地区组并默认关闭若干服务分流组；如需原出口，可在 Bettbox 或脚本开关中重新开启（Mihomo 的 Crypto 仍按 NetWeave 原定制移除）。
+
 全量版的 `Meta` 组优先于通用 `AI` 分流。Facebook、Instagram、WhatsApp、Threads、Quest 等由 Meta 规则集覆盖；Meta AI（含 API）、Llama、Muse、Vibes 和相关资源域名另有显式兜底。OpenAI（ChatGPT、API、Sora）和 Gemini（含 AI Studio、Gemini API）也各走独立组；通用 `AI` 放在独立业务规则之后。精简版不新增独立分流组。
 
 ## 配置文件

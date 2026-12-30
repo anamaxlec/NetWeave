@@ -186,26 +186,18 @@ def ensure_js_googlefcm_provider(text, path):
     return text[:absolute] + block + text[absolute:]
 
 
-def remove_between(text, start_marker, end_marker):
-    start = text.find(start_marker)
-    if start == -1:
-        return text
-    end = text.find(end_marker, start)
-    if end == -1:
-        raise RuntimeError(f'cannot find end marker after {start_marker!r}')
-    return text[:start] + text[end:]
-
-
 def remove_crypto_static(text):
-    text = remove_between(text, '  cryptocurrency:\n', '  ehentai:\n')
-    text = remove_between(text, "  - name: 'Crypto'\n", "  - name: 'EHentai'\n")
+    # Remove just the provider and group, not whatever appears before EHentai.
+    # Upstream has reordered these entries and may insert new groups between them.
+    text = re.sub(r"(?m)^  cryptocurrency:\n(?:^    [^\n]*\n)*", '', text, count=1)
+    text = re.sub(r"(?m)^  - name: 'Crypto'\n(?:^    [^\n]*\n)*\n?", '', text, count=1)
     text = text.replace('  - RULE-SET,cryptocurrency,Crypto\n', '')
     return text
 
 
 def remove_crypto_js(text):
-    text = re.sub(r"(?m)^  Crypto:\s*true,\s*//.*\n", '', text, count=1)
-    text = remove_between(text, "  {\n    name: 'Crypto',\n", "  {\n    name: 'EHentai',\n")
+    text = re.sub(r"(?m)^  Crypto:\s*(?:true|false),\s*//.*\n", '', text, count=1)
+    text = re.sub(r"(?ms)^  \{\n    name: 'Crypto',\n.*?^  \},\n", '', text, count=1)
     return text
 
 
@@ -650,7 +642,7 @@ def main():
     if not re.search(r'(?:groupProxies|functionalGroupProxies|functionalGroupProxyNames)\.unshift\((?:svc|group)\.preferredDirect\)', full_js):
         raise RuntimeError('FCM IPv6-prefer downstream protection failed: preferredDirect injection missing')
 
-    for forbidden in ["name: 'Crypto'", 'RULE-SET,cryptocurrency,Crypto', 'category-cryptocurrency.mrs']:
+    for forbidden in ["name: 'Crypto'", "  Crypto:", 'RULE-SET,cryptocurrency,Crypto', 'category-cryptocurrency.mrs']:
         if forbidden in full_static or forbidden in full_js:
             raise RuntimeError(f'Crypto downstream removal failed: still contains {forbidden}')
 
