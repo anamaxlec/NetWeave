@@ -23,7 +23,7 @@ GROUP_ICONS = {
     'BT': 'BT', 'Nintendo': 'Nintendo', 'SofaScore': 'SofaScore', 'Twitter': 'X',
     'Crypto': 'Bitcoin', '香港': 'HongKong', '日本': 'Japan', '美国': 'America',
     '新加坡': 'Singapore', '台湾': 'Taiwan', '韩国': 'Korea', '英国': 'UnitedKingdom',
-    '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia', '俄罗斯': 'Russia',
+    '法国': 'France', '德国': 'Germany', '加拿大': 'Canada', '澳大利亚': 'Australia', '俄罗斯': 'Russia',
     '印度': 'India', '马来西亚': 'Malaysia', '低倍率节点': 'RateLow', '高倍率节点': 'RateHigh',
     '家宽节点': 'Home', '其他节点': 'WorldMap', '自建节点': 'Server',
     '链式落地': 'Server', '链式中转': 'Bypass', '负载均衡': 'RoundRobin',
