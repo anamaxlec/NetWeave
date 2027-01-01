@@ -1,5 +1,8 @@
 from pathlib import Path
 import re
+import ast
+import json
+import hashlib
 
 STATIC_FILES = [
     Path('Config/mihomoConfig.yaml'),
@@ -664,10 +667,11 @@ def patch_split_node_cleanup(text, path):
 
     direct = 'directProxyConfigs' if 'const directProxyConfigs = [' in text else 'directProxies'
     base = 'baseGroupConfigs' if 'const baseGroupConfigs = [' in text else 'baseGroups'
-    if 'function reservedPolicyNames()' in text:
+    suffixed = "function reservedPolicyNames(nodeGroupNameSuffix = '')" in text
+    if 'function reservedPolicyNames()' in text or suffixed:
         markers = (
-            'function reservedPolicyNames()',
-            'function filterAndNormalizeProxies(config, renameMap = new Map())',
+            "function reservedPolicyNames(nodeGroupNameSuffix = '')" if suffixed else 'function reservedPolicyNames()',
+            'function filterAndNormalizeProxies(' if suffixed else 'function filterAndNormalizeProxies(config, renameMap = new Map())',
             'const candidates = filteredCandidates;',
             'const legacyWinners = new Map();',
             'const resolveCustomDialers = (emittedGroups) => {',
@@ -797,13 +801,184 @@ def ensure_adblock_default_pass(text, path):
     return text.replace(old, new, 1)
 
 
+def literal(value):
+    if isinstance(value, str):
+        return "'" + json.dumps(value, ensure_ascii=False)[1:-1].replace("'", "\\'") + "'"
+    if isinstance(value, list):
+        return '[' + ', '.join(literal(x) for x in value) + ']'
+    if isinstance(value, bool):
+        return str(value).lower()
+    raise ValueError('unsupported factory literal')
+
+def key(value):
+    return value if re.fullmatch(r'[A-Za-z_$][A-Za-z0-9_$]*', value) else literal(value)
+
+def provider(name, remote, ip, indent, bundle):
+    if not all(isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_@!.-]+', value) for value in (name, remote)):
+        raise ValueError('unsupported factory provider path')
+    base = 'ipCidrRuleProviderBase' if ip else 'domainRuleProviderBase'
+    directory = 'geoip' if ip else 'geosite'
+    return (
+        f"{indent}{key(name)}: {{\n"
+        f"{indent}  ...{base},\n"
+        f"{indent}  url: `${{ruleSetBaseUrl}}{directory}/{remote}.mrs`,\n"
+        f"{indent}  path: './ruleset/{name}.mrs',\n"
+        + (f"{indent}  'path-in-bundle': 'geo/{directory}/{remote}.mrs',\n" if bundle else '')
+        + f"{indent}}},\n"
+    )
+
+def normalize_factory_layout(text, path):
+    """Normalize upstream's declarative factory calls for existing literal-block patches.
+
+    Only the exact known static call grammar is recognized. The factory functions
+    themselves remain intact; unknown options/layouts fail closed rather than being lost.
+    """
+    marker = 'const functionalGroupConfigs = [\n'
+    if marker not in text:
+        return text
+    start = text.index(marker) + len(marker)
+    end = text.index('\n];', start) + 1
+    groups = text[start:end]
+    if '  createFunctionalGroupConfig(' not in groups:
+        return text
+    bundle = 'concord' not in path.name.lower()
+    # If upstream changes the implementation rather than merely its declared
+    # options, the materialized literals may no longer be equivalent. Fail
+    # closed until the new helper semantics have been audited.
+    factories = (
+        ('const createDomainRuleProvider = ', '\n});',
+         '76d8856e44a9bd208b9142447d6ac5c89fd3eccc9f0bf58b71e9d14156bcf0d5' if bundle else
+         '3cac68ee8b1b94964a1ead31aea1821e5cf07a17fc9fff9190aac85958a74150'),
+        ('const createIpRuleProvider = ', '\n});',
+         '1c608c43eead580953ec4d8d278b7a434c85f65bee2593b034d3bfbec71505d7' if bundle else
+         '04774dd5160bea61d3b45b3c68a0ef5da4a6792bd8cdb4b67e20a78615eb86d7'),
+        ('function createFunctionalGroupConfig(name, options) {', '\n}',
+         'daad1048429e7952cf8f75225768d8d11c99a7afcfe4dc4883e434e276763bf8'),
+    )
+    for factory, terminator, expected in factories:
+        first = text.index(factory)
+        last = text.index(terminator, first) + len(terminator)
+        if hashlib.sha256(text[first:last].encode()).hexdigest() != expected:
+            raise ValueError(f'{path}: upstream factory semantics changed: {factory}')
+    allowed = {'icon','ruleSetName','remoteFile','ipRuleSetName','ipRemoteFile','direct','reject','priority','defaultSelected','rules','ipRules'}
+    pattern = re.compile(r"(?ms)^  createFunctionalGroupConfig\('(?P<name>[^']+)', \{(?P<body>.*?)\}\),\n")
+    def convert(m):
+        name = m['name']
+        body = m['body']
+        # Quote static property keys and translate only boolean tokens outside strings.
+        tokens = re.compile(r"'(?:\\.|[^'\\])*'|\b[A-Za-z_$][A-Za-z0-9_$]*\b")
+        def token(match):
+            word = match[0]
+            if word.startswith("'"):
+                return word
+            if re.match(r'\s*:', body[match.end():]):
+                return repr(word)
+            if word in ('true','false'):
+                return word.title()
+            raise ValueError(f'{path}: unknown factory token {word}')
+        options = ast.literal_eval('{' + tokens.sub(token, body) + '}')
+        if set(options) - allowed or not isinstance(options.get('icon'), str):
+            raise ValueError(f'{path}: unsupported factory options {set(options) - allowed}')
+        for field in ('icon', 'ruleSetName', 'remoteFile', 'ipRuleSetName', 'ipRemoteFile'):
+            if field in options and (not isinstance(options[field], str) or not re.fullmatch(r'[A-Za-z0-9_@!.-]+', options[field])):
+                raise ValueError(f'{path}: unsupported factory file name: {field}')
+        for field in ('direct', 'reject', 'priority'):
+            if field in options and not isinstance(options[field], bool):
+                raise ValueError(f'{path}: unsupported factory boolean: {field}')
+        for field in ('rules', 'ipRules'):
+            if field in options and (not isinstance(options[field], list) or not all(isinstance(rule, str) for rule in options[field])):
+                raise ValueError(f'{path}: unsupported factory rule list: {field}')
+        if 'defaultSelected' in options:
+            choice = options['defaultSelected']
+            if not isinstance(choice, str) and not (isinstance(choice, list) and all(isinstance(item, str) for item in choice)):
+                raise ValueError(f'{path}: unsupported factory default selection')
+        domain = options.get('ruleSetName')
+        ip = options.get('ipRuleSetName')
+        routes = list(options.get('rules', []))
+        ip_routes = list(options.get('ipRules', []))
+        out = f"  {{\n    name: {literal(name)},\n    baseOption: selectBaseOption,\n"
+        for flag in ('direct','reject','priority'):
+            if options.get(flag):
+                out += f'    {flag}: true,\n'
+        if 'defaultSelected' in options:
+            out += f"    defaultSelected: {literal(options['defaultSelected'])},\n"
+        out += "    providers: {\n"
+        if domain:
+            out += provider(domain, options.get('remoteFile', domain), False, '      ', bundle)
+            routes.append(f'RULE-SET,{domain},{name}')
+        if ip:
+            out += provider(ip + '_ip', options.get('ipRemoteFile', ip), True, '      ', bundle)
+            ip_routes.append(f'RULE-SET,{ip}_ip,{name}')
+        out += "    },\n" + f"    icon: `${{iconBaseUrl}}{options['icon']}.svg`,\n"
+        for field, values in (('rules',routes),('ipRules',ip_routes)):
+            if field == 'ipRules' and not values:
+                continue
+            if len(values) <= 1:
+                out += f"    {field}: {literal(values)},\n"
+            else:
+                out += f"    {field}: [\n" + ''.join(f"      {literal(v)},\n" for v in values) + "    ],\n"
+        return out + "  },\n"
+    updated = pattern.sub(convert, groups)
+    if 'createFunctionalGroupConfig(' in updated:
+        raise ValueError(f'{path}: unrecognized functional group factory layout')
+    text = text[:start] + updated + text[end:]
+    start = text.index('const baseRuleProviders = {\n')
+    end = text.index('\n};', start)
+    base = text[start:end]
+    base = re.sub(r"(?m)^  (?P<name>'[^']+'|[A-Za-z_$][A-Za-z0-9_$]*): create(?P<kind>Domain|Ip)RuleProvider\('(?P<remote>[^']+)'(?:, '(?P<cache>[^']+)')?\),$",
+        lambda m: provider(m['cache'] or (m['remote'] + '_ip' if m['kind']=='Ip' else m['remote']), m['remote'], m['kind']=='Ip','  ',bundle).replace(
+            '  ' + key(m['cache'] or (m['remote'] + '_ip' if m['kind']=='Ip' else m['remote'])) + ':', '  ' + m['name'] + ':', 1).rstrip('\n'),
+        base)
+    if re.search(r'create(?:Domain|Ip)RuleProvider\(', base):
+        raise ValueError(f'{path}: unrecognized base provider factory layout')
+    return text[:start] + base + text[end:]
+
+
+
+def patch_aggregation_node_names(text, path):
+    # New Bettbox node-group names depend on the profile suffix. Reserve those
+    # names before either subscription or custom node normalization.
+    if 'function getNodeGroupNameSuffix(profileName)' not in text:
+        return text
+    if "function reservedPolicyNames(nodeGroupNameSuffix = '')" in text:
+        for marker in ("const nodeGroupNameSuffix = getNodeGroupNameSuffix(profileName);",
+                       "const reserved = reservedPolicyNames(nodeGroupNameSuffix);"):
+            if text.count(marker) != (1 if 'getNodeGroupNameSuffix' in marker else 2):
+                raise RuntimeError(f'{path}: incomplete aggregation name protection')
+        return text
+    def replace(before, after, count=1):
+        nonlocal text
+        if text.count(before) != count:
+            raise RuntimeError(f'{path}: aggregation name protection anchor missing: {before[:80]}')
+        text = text.replace(before, after)
+    replace('function reservedPolicyNames() {', "function reservedPolicyNames(nodeGroupNameSuffix = '') {")
+    replace('      names.add(`${name}-智能选择`);', '''      names.add(`${name}-智能选择`);
+      if (nodeGroupNameSuffix) {
+        const suffixedName = `${name}${nodeGroupNameSuffix}`;
+        names.add(suffixedName);
+        names.add(`${suffixedName}-自动选择`);
+        names.add(`${suffixedName}-智能选择`);
+      }''')
+    replace('function filterAndNormalizeProxies(config, renameMap = new Map()) {',
+            "function filterAndNormalizeProxies(config, renameMap = new Map(), nodeGroupNameSuffix = '') {")
+    replace('function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs, subscriptionRenames = new Map()) {',
+            "function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs, subscriptionRenames = new Map(), nodeGroupNameSuffix = '') {")
+    replace('const reserved = reservedPolicyNames();', 'const reserved = reservedPolicyNames(nodeGroupNameSuffix);', count=2)
+    replace('  const nodeGroupNameSuffix = getNodeGroupNameSuffix(profileName);\n\n', '')
+    replace('  const subscriptionRenames = new Map();\n  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);',
+            '  const nodeGroupNameSuffix = getNodeGroupNameSuffix(profileName);\n  const subscriptionRenames = new Map();\n  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames, nodeGroupNameSuffix);')
+    replace('    subscriptionRenames,\n  );', '    subscriptionRenames,\n    nodeGroupNameSuffix,\n  );')
+    return text
+
+
 def main():
     for path in [*Path('Script').glob('*.js'), *Path('Config').glob('*.yaml')]:
         source = path.read_text(encoding='utf-8')
-        updated = patch_low_rate_token(ensure_bilibili_direct(remove_bilibili_pcdn_blocks(source), path))
+        prepared = normalize_factory_layout(source, path) if path.suffix == '.js' else source
+        updated = patch_low_rate_token(ensure_bilibili_direct(remove_bilibili_pcdn_blocks(prepared), path))
         updated = ensure_adblock_default_pass(updated, path)
         if path.suffix == '.js':
-            updated = patch_node_cleanup(updated, path)
+            updated = patch_aggregation_node_names(patch_node_cleanup(updated, path), path)
         if updated != source:
             path.write_text(updated, encoding='utf-8')
 
