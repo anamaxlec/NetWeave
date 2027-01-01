@@ -26,6 +26,7 @@ from preserve_upstream_compat import (
     ensure_adblock_default_pass,
     patch_low_rate_token,
     patch_node_cleanup, NODE_CLEANUP_REPLACEMENTS, NODE_CLEANUP_HELPER,
+    normalize_factory_layout, patch_aggregation_node_names,
     patch_concord_smart_group_name, SMART_GROUP_NAME_GUARD,
     SPLIT_DNS_OVERLAP_ANCHOR, SPLIT_DNS_OVERLAP_GUARD,
     UPSTREAM_LOW_RATE_FRAGMENT,
@@ -35,6 +36,48 @@ from preserve_downstream import ensure_static_fcm_ipv6_prefer, remove_crypto_js,
 
 
 class NetWeavePatchTests(unittest.TestCase):
+    def test_factory_layout_replay_preserves_known_semantics_and_rejects_changes(self):
+        for filename in ('mihomoScript.js', 'concordScript.js'):
+            path = ROOT / 'Script' / filename
+            text = path.read_text(encoding='utf-8')
+            source = re.sub(
+                r"(?ms)^const functionalGroupConfigs = \[\n.*?^\];",
+                "const functionalGroupConfigs = [\n"
+                "  createFunctionalGroupConfig('Cloudflare', {\n"
+                "    ruleSetName: 'cloudflare', ipRuleSetName: 'cloudflare', icon: 'Cloudflare',\n"
+                "    defaultSelected: ['美国', '日本'], rules: ['DOMAIN,example.com,Cloudflare'],\n"
+                "  }),\n];",
+                text, count=1,
+            )
+            source = re.sub(
+                r"(?ms)^const baseRuleProviders = \{\n.*?^\};",
+                "const baseRuleProviders = {\n"
+                "  private_ip: createIpRuleProvider('private'),\n"
+                "  games_cn: createDomainRuleProvider('category-games@cn'),\n"
+                "};",
+                source, count=1,
+            )
+            patched = normalize_factory_layout(source, path)
+            self.assertIn("name: 'Cloudflare',", patched)
+            self.assertIn("defaultSelected: ['美国', '日本'],", patched)
+            self.assertLess(patched.index("'DOMAIN,example.com,Cloudflare'"), patched.index("'RULE-SET,cloudflare,Cloudflare'"))
+            self.assertIn("'RULE-SET,cloudflare_ip,Cloudflare'", patched)
+            self.assertIn("path: './ruleset/category-games@cn.mrs'", patched)
+            expected_bundle = "'path-in-bundle': 'geo/geoip/cloudflare.mrs'"
+            self.assertEqual(expected_bundle in patched, filename.startswith('mihomo'))
+            self.assertEqual(normalize_factory_layout(patched, path), patched)
+            with self.assertRaises(ValueError):
+                normalize_factory_layout(source.replace("icon: 'Cloudflare',", "icon: 'Cloudflare', newOption: true,"), path)
+            with self.assertRaises(ValueError):
+                normalize_factory_layout(source.replace('const finalRules = [...rules,', 'const finalRules = [...ipRules,', 1), path)
+
+    def test_aggregation_name_protection_idempotent(self):
+        for filename in ('mihomoScript.js', 'mihomoScriptLite.js'):
+            path = ROOT / 'Script' / filename
+            text = path.read_text(encoding='utf-8')
+            self.assertIn('reservedPolicyNames(nodeGroupNameSuffix =', text)
+            self.assertEqual(patch_aggregation_node_names(text, path), text)
+
     def test_crypto_removal_preserves_adjacent_groups_and_flags(self):
         js = (
             "const options = {\n  Crypto: false, // crypto\n  PayPal: false, // paypal\n};\n"

@@ -99,6 +99,12 @@ def patch_js(text, path):
         text = text[:start] + body + text[end:]
     # Validate every template-based reference, including generated groups.
     for filename in re.findall(r'\$\{iconBaseUrl\}([^\x60]+)', text):
+        if filename == '${icon}.svg' and 'function createFunctionalGroupConfig(name, options)' in text:
+            # The retained upstream factory has no runtime call sites after
+            # layout normalization. Every materialized group is checked above.
+            if text.count('createFunctionalGroupConfig(') != 1:
+                raise RuntimeError(f'{path}: unvalidated dynamic icon factory call')
+            continue
         validate_asset(filename)
     if re.search(r"(?m)^\s*icon: ['\x60]https?://(?!"+re.escape(ICON_BASE)+r")", text):
         raise RuntimeError(f'{path}: external/legacy icon remains')

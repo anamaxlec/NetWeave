@@ -77,6 +77,7 @@ const ruleOptionsEnable = {
   优先机场DNS: false, // 优先使用订阅原始 DNS 解析代理节点
   极简国内外分流模式: false, // 是否启用极简国内外分流模式
   生成节点自动选择组: true, // 是否为各节点策略组生成“名称-自动选择”组
+  合并订阅时区分节点组: false, // 是否为节点组名称追加“-配置名称”（如“香港-机场”），用于 Bettbox 合并订阅时为不同配置生成独立节点组
   隐藏节点手动选择组: false, // 是否隐藏各节点策略组的手动选择组及“直连”组
   分流组添加所有节点: false, // 是否为各分流组添加全部节点（拒绝类分流组除外）
   过滤低倍率节点: false, // 是否过滤低倍率节点
@@ -335,10 +336,35 @@ const ipCidrRuleProviderBase = {
   behavior: 'ipcidr',
 };
 
+/**
+ * 生成域名规则集 provider 配置（geosite）
+ *
+ * @param {string} file 规则集文件名（geosite 目录下，不含 .mrs）
+ * @param {string} [path=file] 本地缓存文件名（ruleset 目录下，不含 .mrs）
+ */
+const createDomainRuleProvider = (file, path = file) => ({
+  ...domainRuleProviderBase,
+  url: `${ruleSetBaseUrl}geosite/${file}.mrs`,
+  path: `./ruleset/${path}.mrs`,
+  'path-in-bundle': `geo/geosite/${file}.mrs`,
+});
+
+/**
+ * 生成 IP 规则集 provider 配置（geoip）
+ *
+ * @param {string} file 规则集文件名（geoip 目录下，不含 .mrs）
+ * @param {string} [path=`${file}_ip`] 本地缓存文件名（ruleset 目录下，不含 .mrs）
+ */
+const createIpRuleProvider = (file, path = `${file}_ip`) => ({
+  ...ipCidrRuleProviderBase,
+  url: `${ruleSetBaseUrl}geoip/${file}.mrs`,
+  path: `./ruleset/${path}.mrs`,
+  'path-in-bundle': `geo/geoip/${file}.mrs`,
+});
+
 // 定义基础 Rule Providers
 const baseRuleProviders = {
   // --- 直连规则集 ---
-
   private: {
     ...domainRuleProviderBase,
     url: `${ruleSetBaseUrl}geosite/private.mrs`,
@@ -401,7 +427,6 @@ const baseRuleProviders = {
   },
 
   // --- 代理规则集 ---
-
   googlefcm: {
     ...domainRuleProviderBase,
     url: `${ruleSetBaseUrl}geosite/googlefcm.mrs`,
@@ -417,7 +442,6 @@ const baseRuleProviders = {
   },
 
   // --- 其他规则集 ---
-
   fakeip_filter: {
     ...domainRuleProviderBase,
     url: `${ruleSetBaseUrl}geosite/fakeip-filter.mrs`,
@@ -471,6 +495,69 @@ const baseGroupConfigs = [
     icon: `${iconBaseUrl}Auto.svg`,
   },
 ];
+
+/**
+ * 生成常规分流组配置：只补全重复样板，其余字段原样透传。
+ * - 声明 ruleSetName 时生成域名规则集 provider：provider 键名、本地缓存名与 `RULE-SET,<ruleSetName>,<name>` 引用名均为 ruleSetName，
+ *   远端 geosite 文件名默认同 ruleSetName，可由 remoteFile 指定；
+ * - 声明 ipRuleSetName 时生成 `${ipRuleSetName}_ip` provider 与对应 IP RULE-SET 规则：provider 键名、本地缓存名与引用名均为 `${ipRuleSetName}_ip`，
+ *   远端 geoip 文件名默认同 ipRuleSetName，可由 ipRemoteFile 指定；
+ * - 额外 provider 通过 providers 传入：并入默认 provider 之后（同键整对象替换，不做字段级合并），其规则需在 rules / ipRules 中手写；
+ * - 额外规则通过 rules / ipRules 传入：原样排在默认 RULE-SET 规则之前；
+ * - 需要完全自定义的分组可直接写原生配置对象，与工厂调用混排在 functionalGroupConfigs 中。
+ *
+ * @param {string} name 策略组名称
+ * @param {object} options 分流策略组配置项
+ * @param {string} options.icon 图标文件名（不含目录前缀与 .svg 后缀）
+ * @param {string} [options.ruleSetName] 默认域名规则集名称（同时作为 provider 键名、本地缓存名与 RULE-SET 引用名）
+ * @param {string} [options.remoteFile=options.ruleSetName] 默认域名规则集的远端 geosite 文件名（与 ruleSetName 不同时指定）
+ * @param {string} [options.ipRuleSetName] 默认 IP 规则集名称（provider 键名、本地缓存名与 RULE-SET 引用名自动加 `_ip` 后缀）
+ * @param {string} [options.ipRemoteFile=options.ipRuleSetName] 默认 IP 规则集的远端 geoip 文件名（与 ipRuleSetName 不同时指定）
+ * @param {boolean} [options.direct=false] 是否为直连分流组
+ * @param {boolean} [options.reject=false] 是否为拒绝分流组
+ * @param {boolean} [options.priority=false] 是否作为优先规则
+ * @param {string|string[]} [options.defaultSelected] 默认选中项；数组时按顺序取第一个可用项
+ * @param {object} [options.providers] 额外 provider 映射，并入默认 provider 之后（同键整对象替换）
+ * @param {string[]} [options.rules] 额外规则，排在默认域名 RULE-SET 规则之前
+ * @param {string[]} [options.ipRules] 额外 IP 规则，排在默认 IP RULE-SET 规则之前
+ */
+function createFunctionalGroupConfig(name, options) {
+  const {
+    icon,
+    ruleSetName,
+    remoteFile = ruleSetName,
+    ipRuleSetName,
+    ipRemoteFile = ipRuleSetName,
+    direct,
+    reject,
+    priority,
+    defaultSelected,
+    providers = {},
+    rules = [],
+    ipRules = [],
+  } = options;
+  const defaultProviders = {
+    ...(ruleSetName && { [ruleSetName]: createDomainRuleProvider(remoteFile, ruleSetName) }),
+    ...(ipRuleSetName && {
+      [`${ipRuleSetName}_ip`]: createIpRuleProvider(ipRemoteFile, `${ipRuleSetName}_ip`),
+    }),
+  };
+  const finalRules = [...rules, ...(ruleSetName ? [`RULE-SET,${ruleSetName},${name}`] : [])];
+  const finalIpRules = [...ipRules, ...(ipRuleSetName ? [`RULE-SET,${ipRuleSetName}_ip,${name}`] : [])];
+
+  return {
+    name,
+    baseOption: selectBaseOption,
+    ...(direct && { direct: true }),
+    ...(reject && { reject: true }),
+    ...(priority && { priority: true }),
+    ...(defaultSelected !== undefined && { defaultSelected }),
+    providers: { ...defaultProviders, ...providers },
+    icon: `${iconBaseUrl}${icon}.svg`,
+    rules: finalRules,
+    ...(finalIpRules.length > 0 && { ipRules: finalIpRules }),
+  };
+}
 
 // 定义分流策略组配置
 const functionalGroupConfigs = [
@@ -908,9 +995,16 @@ const functionalGroupConfigs = [
         path: './ruleset/cloudflare.mrs',
         'path-in-bundle': 'geo/geosite/cloudflare.mrs',
       },
+      cloudflare_ip: {
+        ...ipCidrRuleProviderBase,
+        url: `${ruleSetBaseUrl}geoip/cloudflare.mrs`,
+        path: './ruleset/cloudflare_ip.mrs',
+        'path-in-bundle': 'geo/geoip/cloudflare.mrs',
+      },
     },
     icon: `${iconBaseUrl}Cloudflare.svg`,
     rules: ['RULE-SET,cloudflare,Cloudflare'],
+    ipRules: ['RULE-SET,cloudflare_ip,Cloudflare'],
   },
   {
     name: 'Reddit',
@@ -1026,7 +1120,7 @@ const functionalGroupConfigs = [
   {
     name: 'AI',
     baseOption: selectBaseOption,
-    defaultSelected: '美国',
+    defaultSelected: ['美国', '台湾', '新加坡', '日本'],
     providers: {
       ai: {
         ...domainRuleProviderBase,
@@ -1062,12 +1156,14 @@ for (const svc of functionalGroupConfigs) {
 /**
  * 零宽/不可见字符：部分机场会在节点名中逐字符插入这类字符（如 H\u200BK），会打断地区、倍率等正则匹配。
  *
- * 刻意排除两类「有语义」的字符，避免误伤：
+ * 使用 Unicode 属性匹配全部 Default_Ignorable_Code_Point，并刻意排除三类「有语义」的字符，避免误伤：
  * - U+200C / U+200D（ZWNJ / ZWJ）：参与连字与 emoji 组合，删掉会改变字形；
- * - U+FE00–U+FE0F 及 U+E0100–U+E01EF（变体选择符）：控制 emoji 呈现方式。
- * 其余零宽/不可见字符不含任何语义，只用于干扰匹配，匹配与输出节点名时均会剥离。
+ * - U+FE00–U+FE0F 及 U+E0100–U+E01EF（变体选择符）：控制 emoji 呈现方式；
+ * - U+E0020–U+E007F（标签字符）：用于英格兰等地区旗帜的 emoji 标签序列。
+ * 其余不可见字符不含任何语义，只用于干扰匹配，匹配与输出节点名时均会剥离。
  */
-const invisibleCharsRegex = /[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u115F\u1160\u3164\uFFA0]/g;
+const invisibleCharsRegex =
+  /[\p{Default_Ignorable_Code_Point}--[\u200C\u200D\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]]/gv;
 
 /**
  * 剥离节点名中的零宽/不可见字符：用于正则匹配，也用于输出前标准化节点名
@@ -1176,7 +1272,7 @@ function getIpVersionPreference() {
 }
 
 // NetWeave：节点名与当前配置的策略组、内置出口共用名称空间。
-function reservedPolicyNames() {
+function reservedPolicyNames(nodeGroupNameSuffix = '') {
   const names = new Set([
     'GLOBAL',
     '默认代理',
@@ -1202,6 +1298,12 @@ function reservedPolicyNames() {
       names.add(name);
       names.add(`${name}-自动选择`);
       names.add(`${name}-智能选择`);
+      if (nodeGroupNameSuffix) {
+        const suffixedName = `${name}${nodeGroupNameSuffix}`;
+        names.add(suffixedName);
+        names.add(`${suffixedName}-自动选择`);
+        names.add(`${suffixedName}-智能选择`);
+      }
     }
   }
   return names;
@@ -1212,7 +1314,7 @@ function reservedPolicyNames() {
  *
  * @param {object} config 机场订阅原始配置（读取 proxies 列表）
  */
-function filterAndNormalizeProxies(config, renameMap = new Map()) {
+function filterAndNormalizeProxies(config, renameMap = new Map(), nodeGroupNameSuffix = '') {
   nodeGroupMatchCache.clear();
 
   const filterLowRateProxiesEnabled = ruleOptionsEnable.过滤低倍率节点;
@@ -1255,7 +1357,7 @@ function filterAndNormalizeProxies(config, renameMap = new Map()) {
   const normalizedProxies = [];
   const uniqueNames = new Set();
   const legacyWinners = new Map();
-  const reserved = reservedPolicyNames();
+  const reserved = reservedPolicyNames(nodeGroupNameSuffix);
   const originalNames = new Set(originalProxies.map((proxy) => proxy?.name));
   const unavailableAliases = new Set([...originalNames, ...customProxyConfigs.map((proxy) => proxy?.name)]);
   const candidates = filteredCandidates;
@@ -1310,22 +1412,42 @@ function filterAndNormalizeProxies(config, renameMap = new Map()) {
 // ---构建节点策略组（地区/倍率/家宽/其他）---
 
 /**
+ * 获取节点组名称后缀：开启“合并订阅时区分节点组”且处于合并订阅时，
+ * 返回“-配置名称”（去除配置名称首尾空白）；否则返回空串
+ * BettboxContext 为 Bettbox 提供的全局上下文，包含当前是否为合并订阅（isAggregation）及合并成员列表（members）
+ *
+ * @param {string} [profileName] 客户端传入的配置名称
+ */
+function getNodeGroupNameSuffix(profileName) {
+  if (!ruleOptionsEnable.合并订阅时区分节点组 || typeof profileName !== 'string') return '';
+
+  if (typeof BettboxContext !== 'undefined' && BettboxContext && !BettboxContext.isAggregation) return '';
+
+  const trimmedProfileName = profileName.trim();
+  if (!trimmedProfileName) return '';
+
+  return `-${trimmedProfileName}`;
+}
+
+/**
  * 构建单个节点策略组（地区/倍率/家宽/其他），可附带“名称-自动选择”组
  *
  * @param {string} name 策略组名称
  * @param {string} icon 策略组图标 URL
  * @param {string[]} proxyNames 组内代理节点名称列表
+ * @param {string} nodeGroupNameSuffix 节点组名称后缀（空串表示不追加）
  */
-function createNodeGroup(name, icon, proxyNames) {
+function createNodeGroup(name, icon, proxyNames, nodeGroupNameSuffix) {
+  const groupName = `${name}${nodeGroupNameSuffix}`;
   const generateAutoSelectEnabled = ruleOptionsEnable.生成节点自动选择组;
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏节点手动选择组;
 
   if (generateAutoSelectEnabled) {
-    const urlTestName = `${name}-自动选择`;
+    const urlTestName = `${groupName}-自动选择`;
     return [
       {
         ...selectBaseOption,
-        name,
+        name: groupName,
         icon,
         proxies: [urlTestName, ...proxyNames],
         hidden: hideManualSelectGroupEnabled,
@@ -1340,7 +1462,7 @@ function createNodeGroup(name, icon, proxyNames) {
   return [
     {
       ...selectBaseOption,
-      name,
+      name: groupName,
       icon,
       proxies: proxyNames,
       hidden: hideManualSelectGroupEnabled,
@@ -1353,8 +1475,9 @@ function createNodeGroup(name, icon, proxyNames) {
  *
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
  * @param {object[]} customProxies 标准化后的自定义节点列表
+ * @param {string} nodeGroupNameSuffix 节点组名称后缀（空串表示不追加）
  */
-function buildNodeGroups(filteredProxies, customProxies) {
+function buildNodeGroups(filteredProxies, customProxies, nodeGroupNameSuffix) {
   const isNodeGroupEnabled = (group) => Boolean(ruleOptionsEnable[group.name]);
 
   const proxyNamesByNodeGroup = Object.fromEntries(nodeGroupConfigs.map(({ name }) => [name, []]));
@@ -1375,10 +1498,14 @@ function buildNodeGroups(filteredProxies, customProxies) {
 
   const generatedNodeGroups = nodeGroupConfigs
     .filter((group) => proxyNamesByNodeGroup[group.name].length > 0 && isNodeGroupEnabled(group))
-    .flatMap((group) => createNodeGroup(group.name, group.icon, proxyNamesByNodeGroup[group.name]));
+    .flatMap((group) =>
+      createNodeGroup(group.name, group.icon, proxyNamesByNodeGroup[group.name], nodeGroupNameSuffix),
+    );
 
   if (otherProxyNames.length > 0) {
-    generatedNodeGroups.push(...createNodeGroup('其他节点', `${iconBaseUrl}WorldMap.svg`, otherProxyNames));
+    generatedNodeGroups.push(
+      ...createNodeGroup('其他节点', `${iconBaseUrl}WorldMap.svg`, otherProxyNames, nodeGroupNameSuffix),
+    );
   }
 
   return generatedNodeGroups;
@@ -1395,7 +1522,12 @@ function buildNodeGroups(filteredProxies, customProxies) {
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表（用于重名判断）
  * @param {object[]} [customProxyList=customProxyConfigs] 自定义节点配置列表，默认取脚本顶部的静态配置
  */
-function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs, subscriptionRenames = new Map()) {
+function buildCustomGroup(
+  filteredProxies,
+  customProxyList = customProxyConfigs,
+  subscriptionRenames = new Map(),
+  nodeGroupNameSuffix = '',
+) {
   const chainEnabled = ruleOptionsEnable.链式代理;
 
   if (!customProxyList.length) {
@@ -1406,7 +1538,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs,
   }
 
   const usedNames = new Set(filteredProxies.map((p) => p.name));
-  const reserved = reservedPolicyNames();
+  const reserved = reservedPolicyNames(nodeGroupNameSuffix);
   const customPrefix = '自建-';
   const customProxies = [];
   const customRenames = new Map();
@@ -1633,8 +1765,9 @@ function buildBaseGroups(allProxyNames) {
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
  * @param {object[]} generatedNodeGroups 已生成的地区/倍率/家宽等节点策略组列表
  * @param {object} customInfo 自定义节点汇总信息（customProxyNames、customNodeGroup）
+ * @param {string} nodeGroupNameSuffix 节点组名称后缀（空串表示不追加）
  */
-function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo) {
+function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo, nodeGroupNameSuffix) {
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
   const chainEnabled = ruleOptionsEnable.链式代理;
 
@@ -1656,6 +1789,10 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   if (minimalModeEnabled) {
     return buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chainGroup);
   }
+
+  const nodeGroupNameMap = new Map(
+    [...nodeGroupConfigs.map((group) => group.name), '其他节点'].map((name) => [name, `${name}${nodeGroupNameSuffix}`]),
+  );
 
   const selectNodeGroupNames = generatedNodeGroups
     .filter((group) => group.type === 'select')
@@ -1718,9 +1855,9 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
       functionalGroupProxyNames.unshift(group.preferredDirect);
     }
 
-    const defaultSelected = functionalGroupProxyNames.includes(group.defaultSelected)
-      ? group.defaultSelected
-      : undefined;
+    const defaultSelected = (Array.isArray(group.defaultSelected) ? group.defaultSelected : [group.defaultSelected])
+      .map((name) => nodeGroupNameMap.get(name) ?? name)
+      .find((name) => functionalGroupProxyNames.includes(name));
 
     functionalGroups.push({
       ...group.baseOption,
@@ -2972,22 +3109,25 @@ function validateUniqueNames(proxies, proxyGroups) {
  * 主入口：覆写机场订阅配置，生成完整 mihomo 配置
  *
  * @param {object} config 机场订阅原始配置
+ * @param {string} [profileName] 客户端传入的配置名称（Bettbox 等客户端；未传入时不影响节点组名称）
  */
-function main(config) {
+function main(config, profileName) {
   const newConfig = {};
 
+  const nodeGroupNameSuffix = getNodeGroupNameSuffix(profileName);
   const subscriptionRenames = new Map();
-  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames);
+  const filteredProxies = filterAndNormalizeProxies(config, subscriptionRenames, nodeGroupNameSuffix);
 
   const { customProxies, customProxyNames, customNodeGroup, resolveCustomDialers } = buildCustomGroup(
     filteredProxies,
     customProxyConfigs,
     subscriptionRenames,
+    nodeGroupNameSuffix,
   );
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
-    : buildNodeGroups(filteredProxies, customProxies);
+    : buildNodeGroups(filteredProxies, customProxies, nodeGroupNameSuffix);
 
   const {
     globalGroup,
@@ -2999,7 +3139,12 @@ function main(config) {
     ruleSetDnsPolicy,
     chainGroup,
     directGroup,
-  } = buildFunctionalGroups(filteredProxies, generatedNodeGroups, { customProxyNames, customNodeGroup });
+  } = buildFunctionalGroups(
+    filteredProxies,
+    generatedNodeGroups,
+    { customProxyNames, customNodeGroup },
+    nodeGroupNameSuffix,
+  );
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies, ruleSetDnsPolicy);
 
